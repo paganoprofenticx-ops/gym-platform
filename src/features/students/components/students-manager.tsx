@@ -1,0 +1,206 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { EmptyState } from "@/components/shared/empty-state";
+import { StudentForm, type StudentFormValues } from "@/features/students/components/student-form";
+import { deleteStudentAction, setStudentStatusAction } from "@/features/students/actions";
+import { getInitials } from "@/lib/utils";
+import type { EntityStatus, Tables } from "@/types/database";
+
+type Student = Tables<"students">;
+type TrainerOption = { id: string; first_name: string; last_name: string };
+type UserOption = { user_id: string; label: string };
+
+const STATUS_LABEL: Record<EntityStatus, string> = {
+  active: "Activo",
+  inactive: "Inactivo",
+  suspended: "Suspendido",
+};
+
+function statusVariant(status: EntityStatus): "default" | "outline" | "destructive" {
+  if (status === "active") return "default";
+  if (status === "suspended") return "destructive";
+  return "outline";
+}
+
+function toFormValues(student: Student): StudentFormValues & { id: string } {
+  return {
+    id: student.id,
+    first_name: student.first_name,
+    last_name: student.last_name,
+    dni: student.dni,
+    birth_date: student.birth_date ?? "",
+    phone: student.phone ?? "",
+    email: student.email ?? "",
+    address: student.address ?? "",
+    trainer_id: student.trainer_id ?? "",
+    user_id: student.user_id ?? "",
+    status: student.status,
+    notes: student.notes ?? "",
+  };
+}
+
+export function StudentsManager({
+  students,
+  trainers,
+  users,
+  canWrite,
+}: {
+  students: Student[];
+  trainers: TrainerOption[];
+  users: UserOption[];
+  canWrite: boolean;
+}) {
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<(StudentFormValues & { id: string }) | undefined>();
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
+  const [pendingStatus, startStatusTransition] = useTransition();
+
+  function toggleStatus(student: Student) {
+    const next: EntityStatus = student.status === "active" ? "inactive" : "active";
+    startStatusTransition(async () => {
+      const result = await setStudentStatusAction(student.id, next);
+      if (!result.ok) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(next === "active" ? "Alumno activado" : "Alumno pausado");
+    });
+  }
+
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Alumnos</h1>
+          <p className="text-sm text-muted-foreground">Gestioná la ficha y el estado de los socios.</p>
+        </div>
+        {canWrite ? (
+          <Button
+            onClick={() => {
+              setEditing(undefined);
+              setFormOpen(true);
+            }}
+          >
+            <Plus />
+            Nuevo alumno
+          </Button>
+        ) : null}
+      </div>
+
+      {students.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="No hay alumnos para mostrar"
+          description="Ajustá los filtros o cargá el primer alumno del gimnasio."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <table className="w-full min-w-[680px] text-left text-sm">
+            <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3">Alumno</th>
+                <th className="px-4 py-3">DNI</th>
+                <th className="px-4 py-3">Entrenador</th>
+                <th className="px-4 py-3">Estado</th>
+                {canWrite ? <th className="px-4 py-3 text-right">Acciones</th> : null}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {students.map((student) => {
+                const trainer = trainers.find((t) => t.id === student.trainer_id);
+                return (
+                  <tr key={student.id} className="hover:bg-accent/40">
+                    <td className="px-4 py-3">
+                      <Link href={`/alumnos/${student.id}`} className="flex items-center gap-3 hover:underline">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                          {getInitials(student.first_name, student.last_name)}
+                        </span>
+                        <span>
+                          <span className="block font-medium">
+                            {student.first_name} {student.last_name}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {student.phone ?? student.email ?? "Sin contacto"}
+                          </span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 tabular-nums text-muted-foreground">{student.dni}</td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {trainer ? `${trainer.first_name} ${trainer.last_name}` : "Sin asignar"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={statusVariant(student.status)}>{STATUS_LABEL[student.status]}</Badge>
+                    </td>
+                    {canWrite ? (
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Editar a ${student.first_name}`}
+                            onClick={() => {
+                              setEditing(toFormValues(student));
+                              setFormOpen(true);
+                            }}
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Cambiar estado de ${student.first_name}`}
+                            title={student.status === "active" ? "Desactivar" : "Activar"}
+                            disabled={pendingStatus}
+                            onClick={() => toggleStatus(student)}
+                          >
+                            {student.status === "active" ? "Pausar" : "Activar"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Eliminar a ${student.first_name}`}
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setDeleteTarget(student)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <StudentForm
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        student={editing}
+        trainers={trainers}
+        users={users}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Eliminar alumno"
+        description={`Se eliminará a ${deleteTarget?.first_name ?? ""} ${deleteTarget?.last_name ?? ""} junto con sus membresías, pagos y entrenamientos registrados. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar definitivamente"
+        action={() => deleteStudentAction(deleteTarget!.id)}
+      />
+    </>
+  );
+}

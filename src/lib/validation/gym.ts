@@ -1,0 +1,112 @@
+import { z } from "zod";
+import { dateStringSchema, emailSchema, phoneSchema, uuidSchema } from "@/lib/validation/common";
+
+const entityStatusSchema = z.enum(["active", "inactive", "suspended"]);
+const optionalText = (max: number) => z.string().trim().max(max).optional().nullable();
+
+export const studentSchema = z.object({
+  first_name: z.string().trim().min(2, "Ingresá el nombre").max(80),
+  last_name: z.string().trim().min(2, "Ingresá el apellido").max(80),
+  dni: z.string().trim().min(6, "Ingresá un DNI válido").max(20),
+  birth_date: dateStringSchema.optional().nullable().or(z.literal("")),
+  phone: phoneSchema,
+  email: z.union([emailSchema, z.literal("")]).optional().nullable(),
+  address: optionalText(250),
+  trainer_id: z.union([uuidSchema, z.literal("")]).optional().nullable(),
+  user_id: z.union([uuidSchema, z.literal("")]).optional().nullable(),
+  status: entityStatusSchema.default("active"),
+  notes: optionalText(2000),
+});
+
+export type StudentInput = z.infer<typeof studentSchema>;
+
+export const trainerSchema = z.object({
+  first_name: z.string().trim().min(2, "Ingresá el nombre").max(80),
+  last_name: z.string().trim().min(2, "Ingresá el apellido").max(80),
+  dni: optionalText(20),
+  phone: phoneSchema,
+  email: z.union([emailSchema, z.literal("")]).optional().nullable(),
+  specialties: z.array(z.string().trim().min(1).max(50)).max(10),
+  bio: optionalText(1000),
+  user_id: z.union([uuidSchema, z.literal("")]).optional().nullable(),
+  status: entityStatusSchema.default("active"),
+  hired_at: dateStringSchema.optional().nullable(),
+});
+
+export type TrainerInput = z.infer<typeof trainerSchema>;
+
+export const exerciseCategorySchema = z.object({
+  name: z.string().trim().min(2, "Ingresá un nombre").max(60),
+  icon: optionalText(40),
+  sort_order: z.coerce.number().int().min(0).max(999).default(0),
+});
+
+export type ExerciseCategoryInput = z.infer<typeof exerciseCategorySchema>;
+
+export const exerciseSchema = z.object({
+  name: z.string().trim().min(2, "Ingresá el nombre del ejercicio").max(120),
+  description: optionalText(1500),
+  category_id: z.union([uuidSchema, z.literal("")]).optional().nullable(),
+  primary_muscle: z.string().trim().min(2, "Indicá el grupo muscular principal").max(60),
+  secondary_muscles: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+  exercise_type: z.enum(["strength", "cardio", "mobility", "bodyweight", "functional"]),
+  equipment: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+  media_path: optionalText(500),
+  media_type: z.enum(["image", "video"]).optional().nullable(),
+  technical_cues: optionalText(2000),
+  difficulty: z.enum(["beginner", "intermediate", "advanced"]).default("beginner"),
+  is_active: z.boolean().default(true),
+});
+
+export const exerciseSchemaStrict = exerciseSchema.refine(
+  (value) => !value.media_path || Boolean(value.media_type),
+  { path: ["media_type"], error: "Indicá si el archivo es imagen o video" },
+);
+
+export type ExerciseInput = z.infer<typeof exerciseSchema>;
+
+export const routineExerciseSchema = z.object({
+  id: z.string().optional(),
+  exercise_id: uuidSchema,
+  position: z.number().int().positive(),
+  sets: z.number().int().min(1).max(20),
+  reps_target: z.string().trim().max(40).optional().nullable(),
+  weight_target: z.number().min(0).max(1000).optional().nullable(),
+  rest_seconds: z.number().int().min(0).max(900),
+  execution_type: z.enum(["normal", "superset", "drop_set", "timed", "circuit"]).default("normal"),
+  superset_group: z.union([uuidSchema, z.literal("")]).optional().nullable(),
+  notes: optionalText(500),
+});
+
+export const routineDaySchema = z.object({
+  id: z.string().optional(),
+  name: z.string().trim().min(1, "Nombre del día requerido").max(80),
+  day_order: z.number().int().positive(),
+  weekday: z.number().int().min(1).max(7).optional().nullable(),
+  muscle_focus: optionalText(80),
+  exercises: z.array(routineExerciseSchema).max(60),
+});
+
+export const routineSchema = z
+  .object({
+    student_id: z.union([uuidSchema, z.literal("")]).optional().nullable(),
+    name: z.string().trim().min(2, "Ingresá un nombre").max(120),
+    goal: optionalText(500),
+    split_type: z.enum(["by_days", "by_muscle_groups", "full_body", "push_pull_legs", "custom"]),
+    start_date: dateStringSchema.optional().nullable(),
+    end_date: dateStringSchema.optional().nullable(),
+    is_template: z.boolean().default(false),
+    notes: optionalText(2000),
+    days: z.array(routineDaySchema).min(1, "Agregá al menos un día").max(14),
+  })
+  .refine(
+    (value) =>
+      !value.start_date || !value.end_date || value.end_date >= value.start_date,
+    { path: ["end_date"], error: "La fecha de fin no puede ser anterior al inicio" },
+  )
+  .refine((value) => !value.is_template || !value.student_id, {
+    path: ["student_id"],
+    error: "Una plantilla no puede estar vinculada a un alumno",
+  });
+
+export type RoutineInput = z.infer<typeof routineSchema>;
