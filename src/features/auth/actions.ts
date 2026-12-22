@@ -114,6 +114,9 @@ export async function inviteUserAction(input: InviteUserInput): Promise<ActionRe
   try {
     const context = await requireActionPermission("users:invite");
     const parsed = inviteUserSchema.parse(input);
+    if (parsed.role === "super_admin" && context.role !== "super_admin") {
+      throw new AppError("FORBIDDEN", "Solo un super administrador puede invitar a otro super administrador");
+    }
     const admin = createAdminClient();
 
     const { error } = await admin.auth.admin.inviteUserByEmail(parsed.email, {

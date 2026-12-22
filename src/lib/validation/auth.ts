@@ -29,7 +29,7 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export const inviteUserSchema = z.object({
   email: emailSchema,
   fullName: z.string().trim().min(2, "Ingresá nombre y apellido").max(120),
-  role: z.enum(["admin", "trainer", "student"]),
+  role: z.enum(["super_admin", "admin", "trainer", "student"]),
 });
 
 export type InviteUserInput = z.infer<typeof inviteUserSchema>;

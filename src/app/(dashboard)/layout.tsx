@@ -8,7 +8,7 @@ import { roleLabel } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const context = await requireRole("admin", "trainer");
+  const context = await requireRole("super_admin", "admin", "trainer");
   const supabase = await createClient();
   const { data: gym } = await supabase
     .from("gyms")

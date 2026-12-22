@@ -25,5 +25,11 @@ export default async function UsersPage() {
     };
   });
 
-  return <UsersManager members={rows} currentUserId={context.userId} />;
+  return (
+    <UsersManager
+      members={rows}
+      currentUserId={context.userId}
+      canManageSuperAdmins={context.role === "super_admin"}
+    />
+  );
 }

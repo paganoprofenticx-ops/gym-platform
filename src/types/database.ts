@@ -13,7 +13,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export type MemberRole = "admin" | "trainer" | "student";
+export type MemberRole = "super_admin" | "admin" | "trainer" | "student";
 export type EntityStatus = "active" | "inactive" | "suspended";
 export type MembershipStatus = "active" | "expired" | "cancelled";
 export type PaymentMethod = "cash" | "transfer" | "mercadopago" | "card" | "other";
@@ -374,6 +374,7 @@ export type Database = {
     Functions: {
       current_gym_id: { Args: Record<string, never>; Returns: string | null };
       has_role: { Args: { p_role: MemberRole }; Returns: boolean };
+      is_super_admin: { Args: Record<string, never>; Returns: boolean };
       my_trainer_id: { Args: Record<string, never>; Returns: string | null };
       my_student_id: { Args: Record<string, never>; Returns: string | null };
       is_assigned_student: { Args: { p_student_id: string }; Returns: boolean };

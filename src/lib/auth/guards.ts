@@ -23,6 +23,13 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   const { data: gymId, error: gymError } = await supabase.rpc("current_gym_id");
   if (gymError || !gymId) return null;
 
+  // El rol de plataforma se resuelve desde cualquier gimnasio con membresía
+  // super_admin activa; nunca desde user_metadata del JWT.
+  const { data: isSuperAdmin } = await supabase.rpc("is_super_admin");
+  if (isSuperAdmin === true) {
+    return { userId: user.id, email: user.email ?? null, gymId, role: "super_admin" };
+  }
+
   const { data: role, error: roleError } = await supabase
     .from("gym_members")
     .select("role")

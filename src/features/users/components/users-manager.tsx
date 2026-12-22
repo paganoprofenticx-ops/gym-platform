@@ -33,10 +33,19 @@ export type MemberRow = {
   email: string | null;
 };
 
-const ROLES: MemberRole[] = ["admin", "trainer", "student"];
+const BASE_ROLES: MemberRole[] = ["admin", "trainer", "student"];
 const STATUSES: EntityStatus[] = ["active", "inactive", "suspended"];
 
-export function UsersManager({ members, currentUserId }: { members: MemberRow[]; currentUserId: string }) {
+export function UsersManager({
+  members,
+  currentUserId,
+  canManageSuperAdmins = false,
+}: {
+  members: MemberRow[];
+  currentUserId: string;
+  canManageSuperAdmins?: boolean;
+}) {
+  const roles: MemberRole[] = canManageSuperAdmins ? ["super_admin", ...BASE_ROLES] : BASE_ROLES;
   const router = useRouter();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -160,11 +169,11 @@ export function UsersManager({ members, currentUserId }: { members: MemberRow[];
                     <select
                       aria-label={`Rol de ${member.email ?? member.full_name}`}
                       value={member.role}
-                      disabled={pending}
+                      disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
                       onChange={(event) => changeRole(member, event.target.value as MemberRole)}
                       className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
                     >
-                      {ROLES.map((r) => (
+                      {roles.map((r) => (
                         <option key={r} value={r}>
                           {roleLabel(r)}
                         </option>
@@ -175,7 +184,7 @@ export function UsersManager({ members, currentUserId }: { members: MemberRow[];
                     <select
                       aria-label={`Estado de ${member.email ?? member.full_name}`}
                       value={member.status}
-                      disabled={pending}
+                      disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
                       onChange={(event) => changeStatus(member, event.target.value as EntityStatus)}
                       className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
                     >
@@ -239,7 +248,7 @@ export function UsersManager({ members, currentUserId }: { members: MemberRow[];
                 onChange={(e) => setRole(e.target.value as MemberRole)}
                 className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {ROLES.map((r) => (
+                {roles.map((r) => (
                   <option key={r} value={r}>
                     {roleLabel(r)}
                   </option>

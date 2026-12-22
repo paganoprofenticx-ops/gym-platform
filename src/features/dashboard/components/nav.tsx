@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  Building2,
   ClipboardList,
   Dumbbell,
   LayoutDashboard,
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/entrenadores", label: "Entrenadores", icon: UserCog, permission: "dashboard:view" },
   { href: "/usuarios", label: "Usuarios", icon: ShieldCheck, permission: "users:invite" },
   { href: "/auditoria", label: "Auditoría", icon: Activity, permission: "audit:read" },
+  { href: "/gimnasios", label: "Gimnasios", icon: Building2, permission: "gyms:manage" },
 ];
 
 function hasAccess(role: MemberRole, permission: Permission | Permission[]): boolean {

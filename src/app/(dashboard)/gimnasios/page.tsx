@@ -1,0 +1,36 @@
+import { GymsManager, type GymRow } from "@/features/gyms/components/gyms-manager";
+import { requirePermission } from "@/lib/auth/guards";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const metadata = { title: "Gimnasios" };
+
+export default async function GymsPage() {
+  const context = await requirePermission("gyms:manage");
+  const admin = createAdminClient();
+
+  const [{ data: gyms }, { data: members }, { data: students }] = await Promise.all([
+    admin.from("gyms").select("id, name, slug, created_at").order("created_at", { ascending: false }),
+    admin.from("gym_members").select("gym_id"),
+    admin.from("students").select("gym_id"),
+  ]);
+
+  const memberCounts = new Map<string, number>();
+  for (const row of members ?? []) {
+    memberCounts.set(row.gym_id, (memberCounts.get(row.gym_id) ?? 0) + 1);
+  }
+  const studentCounts = new Map<string, number>();
+  for (const row of students ?? []) {
+    studentCounts.set(row.gym_id, (studentCounts.get(row.gym_id) ?? 0) + 1);
+  }
+
+  const rows: GymRow[] = (gyms ?? []).map((gym) => ({
+    id: gym.id,
+    name: gym.name,
+    slug: gym.slug,
+    created_at: gym.created_at,
+    members_count: memberCounts.get(gym.id) ?? 0,
+    students_count: studentCounts.get(gym.id) ?? 0,
+  }));
+
+  return <GymsManager gyms={rows} activeGymId={context.gymId} />;
+}

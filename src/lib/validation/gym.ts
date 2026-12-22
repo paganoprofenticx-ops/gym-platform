@@ -110,3 +110,14 @@ export const routineSchema = z
   });
 
 export type RoutineInput = z.infer<typeof routineSchema>;
+
+export const gymSchema = z.object({
+  name: z.string().trim().min(2, "Ingresá el nombre del gimnasio").max(80),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Usá minúsculas, números y guiones"),
+});
+
+export type GymInput = z.infer<typeof gymSchema>;

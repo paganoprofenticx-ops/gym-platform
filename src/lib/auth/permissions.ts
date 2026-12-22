@@ -25,7 +25,9 @@ export type Permission =
   | "settings:manage"
   | "users:invite"
   | "audit:read"
-  | "notifications:broadcast";
+  | "notifications:broadcast"
+  | "gyms:manage"
+  | "super_admins:manage";
 
 const ADMIN_PERMISSIONS: readonly Permission[] = [
   "dashboard:view",
@@ -63,7 +65,14 @@ const STUDENT_PERMISSIONS: readonly Permission[] = [
   "payments:read:self",
 ];
 
+const SUPER_ADMIN_PERMISSIONS: readonly Permission[] = [
+  ...ADMIN_PERMISSIONS,
+  "gyms:manage",
+  "super_admins:manage",
+];
+
 export const ROLE_PERMISSIONS: Record<MemberRole, readonly Permission[]> = {
+  super_admin: SUPER_ADMIN_PERMISSIONS,
   admin: ADMIN_PERMISSIONS,
   trainer: TRAINER_PERMISSIONS,
   student: STUDENT_PERMISSIONS,
@@ -80,11 +89,13 @@ export function assertPermission(role: MemberRole, permission: Permission): void
 }
 
 export function isStaff(role: MemberRole): boolean {
-  return role === "admin" || role === "trainer";
+  return role === "super_admin" || role === "admin" || role === "trainer";
 }
 
 export function roleLabel(role: MemberRole): string {
   switch (role) {
+    case "super_admin":
+      return "Super administrador";
     case "admin":
       return "Administrador";
     case "trainer":
