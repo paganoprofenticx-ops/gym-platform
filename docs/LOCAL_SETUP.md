@@ -17,6 +17,7 @@ npm run dev
 
 Abrir **http://localhost:3000**. El proxy redirige `/` a `/login` si no hay sesión, o a `/panel`, `/mi`, etc. según el rol.
 
+> Repositorio: `https://github.com/paganoprofenticx-ops/gym-platform.git` (rama `main`).
 > Si clonaste el repo en otra máquina: copiá `.env.example` a `.env.local` y completá `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (solo servidor), `SUPABASE_DB_URL` y `NEXT_PUBLIC_APP_URL=http://localhost:3000`. Nunca subas `.env.local` a Git (ya está en `.gitignore`).
 
 ### Crear el primer gimnasio y administrador
