@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertPermission,
   can,
+  isAdminRole,
   isStaff,
   ROLE_PERMISSIONS,
   roleLabel,
@@ -18,6 +19,9 @@ describe("matriz de permisos", () => {
     expect(can("super_admin", "audit:read")).toBe(true);
     expect(can("admin", "gyms:manage")).toBe(false);
     expect(can("admin", "super_admins:manage")).toBe(false);
+    expect(isAdminRole("super_admin")).toBe(true);
+    expect(isAdminRole("admin")).toBe(true);
+    expect(isAdminRole("trainer")).toBe(false);
     expect(isStaff("super_admin")).toBe(true);
     expect(roleLabel("super_admin")).toBe("Super administrador");
   });

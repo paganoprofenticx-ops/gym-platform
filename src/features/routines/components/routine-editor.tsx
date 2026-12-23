@@ -29,8 +29,9 @@ import {
   publishRoutineAction,
   saveRoutineAction,
 } from "@/features/routines/actions";
+import { isAdminRole } from "@/lib/auth/permissions";
 import { routineSchema } from "@/lib/validation/gym";
-import type { ExecutionType, RoutineSplitType, RoutineStatus } from "@/types/database";
+import type { ExecutionType, MemberRole, RoutineSplitType, RoutineStatus } from "@/types/database";
 
 export type EditorExercise = {
   key: string;
@@ -100,7 +101,7 @@ export function RoutineEditor({
   students: Option[];
   trainers: Option[];
   exercises: Option[];
-  role: "admin" | "trainer";
+  role: MemberRole;
 }) {
   const router = useRouter();
   const [state, setState] = useState<EditorState>(initial);
@@ -221,7 +222,7 @@ export function RoutineEditor({
     return {
       ...(routineId ? { id: routineId } : {}),
       student_id: state.is_template ? "" : state.student_id || "",
-      trainer_id: role === "admin" ? state.trainer_id || "" : undefined,
+      trainer_id: isAdminRole(role) ? state.trainer_id || "" : undefined,
       name: state.name,
       goal: state.goal,
       split_type: state.split_type,
@@ -395,7 +396,7 @@ export function RoutineEditor({
                 </SelectContent>
               </Select>
             </FormField>
-            {role === "admin" ? (
+            {isAdminRole(role) ? (
               <FormField label="Entrenador responsable" htmlFor="routine_trainer" error={errors.trainer_id}>
                 <Select
                   value={state.trainer_id || NONE}

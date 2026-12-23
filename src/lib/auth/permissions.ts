@@ -88,8 +88,12 @@ export function assertPermission(role: MemberRole, permission: Permission): void
   }
 }
 
+export function isAdminRole(role: MemberRole): boolean {
+  return role === "super_admin" || role === "admin";
+}
+
 export function isStaff(role: MemberRole): boolean {
-  return role === "super_admin" || role === "admin" || role === "trainer";
+  return isAdminRole(role) || role === "trainer";
 }
 
 export function roleLabel(role: MemberRole): string {

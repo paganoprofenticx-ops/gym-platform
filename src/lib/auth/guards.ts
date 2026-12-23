@@ -56,7 +56,12 @@ export async function requirePermission(permission: Permission): Promise<AuthCon
 
 export async function requireRole(...roles: MemberRole[]): Promise<AuthContext> {
   const context = await requireAuth();
-  if (!roles.includes(context.role)) {
+  // Cualquier acceso de staff admite implícitamente al super_admin; los roles
+  // de alumno (`requireRole("student")`) se evalúan estrictamente.
+  const allowed = roles.some((role) => role === "admin" || role === "trainer")
+    ? [...roles, "super_admin"]
+    : roles;
+  if (!allowed.includes(context.role)) {
     throw new AppError("FORBIDDEN", "No tenés acceso a esta sección");
   }
   return context;

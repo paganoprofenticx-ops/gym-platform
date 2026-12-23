@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { IncomeChart, type IncomePoint } from "@/features/dashboard/components/income-chart";
 import { Activity, CalendarClock, CreditCard, Dumbbell, Users, ArrowUpRight } from "lucide-react";
 import { requireRole } from "@/lib/auth/guards";
+import { isAdminRole } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { formatCurrencyARS, formatDate } from "@/lib/utils";
 
@@ -64,7 +65,7 @@ export default async function PanelPage() {
   let recentPayments: { id: string; student: string; amount: number; paidAt: string }[] = [];
   let recentActivity: { id: string; action: string; entity: string; at: string }[] = [];
 
-  if (context.role === "admin") {
+  if (isAdminRole(context.role)) {
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5, 1);
     const [expired, expiring, trainers, payments, incomeRows, paymentRows, auditRows] = await Promise.all([
@@ -141,7 +142,7 @@ export default async function PanelPage() {
 
   const cards = [
     {
-      label: context.role === "admin" ? "Alumnos activos" : "Alumnos asignados",
+      label: isAdminRole(context.role) ? "Alumnos activos" : "Alumnos asignados",
       value: String(studentsCount.count ?? 0),
       hint: "Visibles según tus permisos",
       icon: Users,
@@ -183,7 +184,7 @@ export default async function PanelPage() {
         ))}
       </div>
 
-      {context.role === "admin" ? (
+      {isAdminRole(context.role) ? (
         <>
           <Card>
             <CardHeader>

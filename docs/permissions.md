@@ -33,6 +33,7 @@ Matriz implementada en `src/lib/auth/permissions.ts` y reforzada en `supabase/mi
 ## Notas de aplicación
 
 - El rol se lee en cada request desde `gym_members` (y `is_super_admin()`), no del JWT. Un cambio de rol toma efecto inmediato.
+- `requireRole("admin" | "trainer", ...)` admite implícitamente a `super_admin`, y `isAdminRole(role)` unifica las ramas de administrador en Server Actions y componentes; `requireRole("student")` se evalúa estrictamente.
 - `students:update:self` está restringido por columnas mediante `prevent_student_self_escalation()`: solo `phone`, `email`, `address` y `avatar_path` son editables por el alumno.
 - `notifications` permite al alumno únicamente marcar `read_at` (`prevent_notification_tampering`).
 - Storage: rutas `{gym_id}/profiles/{user_id}/...` (propio o admin) y `{gym_id}/exercises/...` (solo admin).

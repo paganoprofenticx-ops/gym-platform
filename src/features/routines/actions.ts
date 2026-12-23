@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext, requireActionPermission } from "@/lib/auth/guards";
+import { isAdminRole } from "@/lib/auth/permissions";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { routineSchema, type RoutineInput } from "@/lib/validation/gym";
 import { uuidSchema } from "@/lib/validation/common";
@@ -15,7 +16,9 @@ function nullable(value: string | null | undefined): string | null {
 }
 
 async function authorizeRoutineWrite(role: MemberRole) {
-  if (role === "admin") return { context: await requireActionPermission("routines:write:all"), trainerId: null };
+  if (isAdminRole(role)) {
+    return { context: await requireActionPermission("routines:write:all"), trainerId: null };
+  }
   const context = await requireActionPermission("routines:write:assigned");
   const supabase = await createClient();
   const { data: trainer } = await supabase
@@ -46,7 +49,7 @@ export async function saveRoutineAction(input: SaveRoutineInput): Promise<Action
     const supabase = await createClient();
 
     let trainerId: string | null = ownTrainerId;
-    if (context.role === "admin") {
+    if (isAdminRole(context.role)) {
       trainerId = nullable(input.trainer_id);
       if (trainerId) {
         const { data: trainer } = await supabase
@@ -276,7 +279,7 @@ export async function createRoutineVersionAction(id: string): Promise<ActionResu
       ? await supabase.from("routine_exercises").select("*").in("routine_day_id", dayIds)
       : { data: [] };
 
-    const trainerId = context.role === "admin" ? source.trainer_id : ownTrainerId;
+    const trainerId = isAdminRole(context.role) ? source.trainer_id : ownTrainerId;
     const { data: newRoutine, error } = await supabase
       .from("routines")
       .insert({

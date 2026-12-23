@@ -14,7 +14,7 @@ export default async function NewRoutinePage() {
       students={students}
       trainers={trainers}
       exercises={exercises}
-      role={context.role === "admin" ? "admin" : "trainer"}
+      role={context.role}
     />
   );
 }
