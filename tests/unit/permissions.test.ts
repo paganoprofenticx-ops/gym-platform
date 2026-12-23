@@ -1,8 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { assertPermission, can, isStaff, roleLabel } from "@/lib/auth/permissions";
+import {
+  assertPermission,
+  can,
+  isStaff,
+  ROLE_PERMISSIONS,
+  roleLabel,
+} from "@/lib/auth/permissions";
 import { AppError } from "@/lib/errors";
 
 describe("matriz de permisos", () => {
+  it("otorga a super_admin todos los permisos de admin más gestión de plataforma", () => {
+    for (const permission of ROLE_PERMISSIONS.admin) {
+      expect(can("super_admin", permission)).toBe(true);
+    }
+    expect(can("super_admin", "gyms:manage")).toBe(true);
+    expect(can("super_admin", "super_admins:manage")).toBe(true);
+    expect(can("super_admin", "audit:read")).toBe(true);
+    expect(can("admin", "gyms:manage")).toBe(false);
+    expect(can("admin", "super_admins:manage")).toBe(false);
+    expect(isStaff("super_admin")).toBe(true);
+    expect(roleLabel("super_admin")).toBe("Super administrador");
+  });
+
   it("otorga acceso completo al administrador", () => {
     expect(can("admin", "payments:manage")).toBe(true);
     expect(can("admin", "settings:manage")).toBe(true);

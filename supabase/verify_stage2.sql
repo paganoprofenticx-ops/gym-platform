@@ -18,7 +18,8 @@ declare
     'select_active_gym', 'refresh_membership_statuses', 'write_audit_log',
     'prevent_audit_mutation', 'prevent_payment_forgery',
     'prevent_student_self_escalation', 'prevent_notification_tampering',
-    'prevent_last_admin_removal', 'notify_gym_user', 'archive_student_routines'
+    'prevent_last_admin_removal', 'notify_gym_user', 'archive_student_routines',
+    'is_super_admin'
   ];
   t text;
   v_missing text[] := '{}';

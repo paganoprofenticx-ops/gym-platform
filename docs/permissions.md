@@ -1,26 +1,38 @@
 # Roles y permisos
 
-Matriz implementada en `src/lib/auth/permissions.ts` y reforzada en `supabase/migrations/0004_rls.sql`.
+Matriz implementada en `src/lib/auth/permissions.ts` y reforzada en `supabase/migrations/0004_rls.sql` + `0013_super_admin.sql`.
 
-| Permiso | Admin | Entrenador | Alumno |
-|---|:---:|:---:|:---:|
-| `dashboard:view` | ✅ | ✅ | — |
-| `students:read:all` / `students:write` | ✅ | — | — |
-| `students:read:assigned` | — | ✅ | — |
-| `students:read:self` / `students:update:self` | — | — | ✅ |
-| `trainers:write`, `exercises:write` | ✅ | — | — |
-| `routines:write:all` | ✅ | — | — |
-| `routines:write:assigned`, `routines:read:assigned` | — | ✅ | — |
-| `routines:read:self` | — | — | ✅ |
-| `workouts:read:assigned`, `progress:read:assigned` | ✅ | ✅ | — |
-| `workouts:write:self`, `progress:write:self` | — | — | ✅ |
-| `memberships:manage`, `payments:manage` | ✅ | — | — |
-| `memberships:read:self`, `payments:read:self` | — | — | ✅ |
-| `settings:manage`, `users:invite`, `audit:read`, `notifications:broadcast` | ✅ | — | — |
+| Permiso | Super admin | Admin | Entrenador | Alumno |
+|---|:---:|:---:|:---:|:---:|
+| `dashboard:view` | ✅ | ✅ | ✅ | — |
+| `students:read:all` / `students:write` | ✅ | ✅ | — | — |
+| `students:read:assigned` | ✅* | — | ✅ | — |
+| `students:read:self` / `students:update:self` | — | — | — | ✅ |
+| `trainers:write`, `exercises:write` | ✅ | ✅ | — | — |
+| `routines:write:all` | ✅ | ✅ | — | — |
+| `routines:write:assigned`, `routines:read:assigned` | ✅* | — | ✅ | — |
+| `routines:read:self` | — | — | — | ✅ |
+| `workouts:read:assigned`, `progress:read:assigned` | ✅ | ✅ | ✅ | — |
+| `workouts:write:self`, `progress:write:self` | — | — | — | ✅ |
+| `memberships:manage`, `payments:manage` | ✅ | ✅ | — | — |
+| `memberships:read:self`, `payments:read:self` | — | — | — | ✅ |
+| `settings:manage`, `users:invite`, `audit:read`, `notifications:broadcast` | ✅ | ✅ | — | — |
+| `gyms:manage`, `super_admins:manage` | ✅ | — | — | — |
+
+\* El super administrador opera sobre el **gimnasio activo** con permisos de admin; además puede cambiar de gimnasio y administrar la plataforma.
+
+## Rol `super_admin` (migración `0013`)
+
+- `is_super_admin()` verifica una membresía `super_admin` activa en cualquier gimnasio (SECURITY DEFINER, `search_path = ''`).
+- `has_role('admin')` devuelve `true` para un `super_admin` en su gimnasio activo, por lo que hereda todos los permisos/RLS de administrador sin duplicar políticas.
+- `select_active_gym(gym_id)` permite a un `super_admin` activar **cualquier** gimnasio y le crea/activa una membresía `admin` local para preservar la FK compuesta de `user_active_gym`.
+- Políticas adicionales: `gyms_super_admin_all`, `gym_members_super_admin_all`, `profiles_super_admin_select`, `audit_logs_super_admin_select`.
+- `/gimnasios` (solo `gyms:manage`): crear, editar, activar y borrar gimnasios vacíos.
+- Solo un `super_admin` puede invitar, asignar, degradar o desactivar a otro `super_admin` (UI, Server Actions y `prevent_last_admin_removal`).
 
 ## Notas de aplicación
 
-- El rol se lee en cada request desde `gym_members`, no del JWT. Un cambio de rol toma efecto inmediato.
+- El rol se lee en cada request desde `gym_members` (y `is_super_admin()`), no del JWT. Un cambio de rol toma efecto inmediato.
 - `students:update:self` está restringido por columnas mediante `prevent_student_self_escalation()`: solo `phone`, `email`, `address` y `avatar_path` son editables por el alumno.
 - `notifications` permite al alumno únicamente marcar `read_at` (`prevent_notification_tampering`).
 - Storage: rutas `{gym_id}/profiles/{user_id}/...` (propio o admin) y `{gym_id}/exercises/...` (solo admin).

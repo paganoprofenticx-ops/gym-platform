@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   exerciseCategorySchema,
   exerciseSchemaStrict,
+  gymSchema,
   routineSchema,
   studentSchema,
   trainerSchema,
@@ -56,6 +57,12 @@ describe("validación de módulos del panel", () => {
     expect(
       exerciseSchemaStrict.safeParse({ ...exercise, media_path: "a.png", media_type: "image" }).success,
     ).toBe(true);
+  });
+
+  it("valida gimnasios: nombre y slug", () => {
+    expect(gymSchema.safeParse({ name: "KINETIC", slug: "KINETIC Center" }).success).toBe(false);
+    expect(gymSchema.safeParse({ name: "KINETIC", slug: "kinetic-center" }).success).toBe(true);
+    expect(gymSchema.safeParse({ name: "K", slug: "kinetic" }).success).toBe(false);
   });
 
   it("valida rutinas: día mínimo, fechas, plantillas y ejercicios", () => {

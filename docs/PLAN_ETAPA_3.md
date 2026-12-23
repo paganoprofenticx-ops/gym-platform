@@ -27,8 +27,8 @@
 - [x] Decisiones técnicas documentadas.
 
 ### Etapa 2 — Infraestructura Supabase (VERIFICADA)
-- [x] Migraciones `0001`–`0012` aplicadas en remoto.
-- [x] `npm run db:verify` pasó: 23 tablas con RLS, 21 funciones, policies, 2 buckets privados, grants CRUD de `service_role`, aislamiento tenant OK, cron `refresh-membership-statuses` `15 0 * * *`.
+- [x] Migraciones `0001`–`0013` aplicadas en remoto.
+- [x] `npm run db:verify` pasó: 23 tablas con RLS, 22 funciones, policies, 2 buckets privados, grants CRUD de `service_role`, aislamiento tenant OK, cron `refresh-membership-statuses` `15 0 * * *`.
 - [x] `typecheck`, `lint`, `test`, `build` limpios en etapa 2.
 - [x] Docs: `README.md`, `docs/{architecture,data-model,permissions,external-integrations}.md`.
 - [ ] **Pendiente técnico:** regenerar tipos oficiales Supabase (`db:types`) cuando haya Docker/Podman; hoy `src/types/database.ts` es manual y se mantiene alineado a las migraciones.
@@ -82,7 +82,8 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 - [x] Estado vacío útil y permisos acotados por rol.
 
 #### 3.9 Calidad / pruebas / docs
-- [x] Tests unitarios etapa 3 (`tests/unit/validation-gym.test.ts`, `tests/unit/query.test.ts`): 19 tests en total.
+- [x] Rol `super_admin` (migración `0013`): `is_super_admin()`, herencia de `has_role('admin')`, `select_active_gym` cross-tenant, políticas de plataforma, `/gimnasios`, permisos `gyms:manage` y `super_admins:manage`, `bootstrap-admin.mjs --super`. Smoke real `scripts/smoke-super-admin.mjs`: **9/9 OK**.
+- [x] Tests unitarios etapa 3 (`tests/unit/validation-gym.test.ts`, `tests/unit/query.test.ts`): 21 tests en total.
 - [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run db:verify` sin errores.
 - [x] Smoke test real contra Supabase (`node scripts/smoke-stage3.mjs`): **27/27 verificaciones OK** (CRUD, RLS positiva/negativa, cambio de rol/estado, publicación, archivado, notificaciones, auditoría y limpieza en cascada).
 - [x] `README.md` y docs actualizados.
@@ -94,11 +95,12 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 - `0010_service_role_grants.sql`: grants CRUD explícitos a `service_role` (las migraciones aplicadas por `postgres` no heredan los default privileges de `supabase_admin`); sin esto fallaban invitaciones y auditoría.
 - `0011_fix_audit_logging.sql`: `write_audit_log()` soporta tablas sin columna `gym_id` (`gyms`, `profiles`) y omite auditoría del DELETE de `gyms`.
 - `0012_service_role_cleanup.sql`: corrige `prevent_last_admin_removal` (un trigger `BEFORE` que devolvía `NULL` omitía silenciosamente los cambios de rol/estado permitidos; ahora devuelve `OLD`/`NEW`) y permite el borrado en cascada de un tenant por `service_role` sin debilitar el guard de último administrador ni el append-only para usuarios.
+- `0013_super_admin.sql`: agrega el rol `super_admin` de plataforma, `is_super_admin()`, herencia de `has_role('admin')`, cambio de gimnasio activo sin membresía previa y políticas cross-tenant acotadas a super-admins.
 
 ## Pendientes / riesgos conocidos
 - [ ] Generar tipos oficiales con `npm run db:types` cuando haya Docker/Podman (hoy tipos manuales).
 - [ ] No hay repo git en el proyecto (cambios sin commits).
-- [ ] Bootstrap del primer administrador: ejecutar `scripts/bootstrap-admin.mjs` con credenciales reales (ver `README.md`). La BD remota quedó limpia, sin datos de prueba.
+- [x] Bootstrap: gimnasio `KINETIC` (`kinetic`) y super administrador creados en la BD remota. Sin datos de negocio de prueba.
 - [ ] Upload de media de ejercicios a Storage `exercise-media` (etapa de multimedia).
 
 ## Comandos útiles

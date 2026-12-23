@@ -8,7 +8,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
 |---|---|
 | 1. Arquitectura y planificación | ✅ Aprobada |
 | 2. Infraestructura | ✅ Implementada y verificada contra Supabase remoto |
-| 3. Panel administrativo | ✅ Implementada y verificada contra Supabase remoto |
+| 3. Panel administrativo + super_admin | ✅ Implementada y verificada contra Supabase remoto |
 | 4. Aplicación del alumno | ⏳ Pendiente |
 | 5. Membresías y pagos | ⏳ Pendiente |
 | 6. PWA y offline | ⏳ Pendiente |
@@ -26,7 +26,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
    ```bash
    cp .env.example .env.local
    ```
-2. Aplicar migraciones (`0001`–`0012`):
+2. Aplicar migraciones (`0001`–`0013`):
    ```bash
    # Local (requiere Docker)
    supabase start
@@ -62,7 +62,14 @@ $env:BOOTSTRAP_ADMIN_PASSWORD = "ContraseñaSeguraNoCompartida"
 node scripts/bootstrap-admin.mjs --gym "KINETIC" --slug "kinetic" --name "Tu Nombre" --email "admin@tu-gimnasio.com"
 ```
 
-El script se niega a ejecutarse si ya existe un gimnasio. Luego ingresá en `/login` y usá **Usuarios** para invitar entrenadores y alumnos, y vinculalos a sus fichas desde **Alumnos** / **Entrenadores**.
+Para crear/elevar a un **super administrador** de plataforma (gestionar gimnasios, cambiar de gimnasio activo, asignar super-admins):
+
+```powershell
+$env:BOOTSTRAP_ADMIN_PASSWORD = "ContraseñaSeguraNoCompartida"
+node scripts/bootstrap-admin.mjs --name "Tu Nombre" --email "super@tu-gimnasio.com" --super
+```
+
+Sin `--super` el script se niega a ejecutarse si ya existe un gimnasio. Luego ingresá en `/login` y usá **Usuarios** para invitar entrenadores y alumnos, y vinculalos a sus fichas desde **Alumnos** / **Entrenadores**. El super administrador cuenta además con **Gimnasios** (`/gimnasios`).
 
 ## Módulos del panel (Etapa 3)
 
@@ -75,6 +82,7 @@ El script se niega a ejecutarse si ya existe un gimnasio. Luego ingresá en `/lo
 | `/rutinas`, `/rutinas/nueva`, `/rutinas/[id]` | `routines:write:all` / `:assigned` | Editor visual, borradores, publicación, versionado, notificación al alumno |
 | `/usuarios` | `users:invite` | Invitaciones, cambio de rol/estado, protección del último admin |
 | `/auditoria` | `audit:read` | Registro append-only paginado y filtrable |
+| `/gimnasios` | `gyms:manage` (solo super_admin) | Alta/edición/baja de gimnasios y cambio de gimnasio activo |
 
 ## Comandos de verificación
 
@@ -85,10 +93,12 @@ npm test            # Tests unitarios (Vitest)
 npm run build       # Build de producción
 npm run db:verify   # Esquema, RLS, funciones, buckets y grants contra Supabase
 node scripts/smoke-stage3.mjs  # Smoke real de RLS/CRUD/publicación (datos efímeros)
+$env:SMOKE_SUPER_EMAIL = "..."; $env:SMOKE_SUPER_PASSWORD = "..."
+node scripts/smoke-super-admin.mjs  # Smoke real del rol super_admin (datos efímeros)
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (19 tests), `build` y `db:verify` ejecutados sin errores.
-Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada).
+Estado actual: `typecheck`, `lint`, `test` (21 tests), `build` y `db:verify` ejecutados sin errores.
+Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada) y **9/9** en `smoke-super-admin.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
 ## Estructura
@@ -98,7 +108,7 @@ Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación d
 - `src/components`: `ui` (shadcn/ui) y `shared` (componentes reutilizables)
 - `src/lib`: Supabase, autenticación/permisos, validación Zod, errores, auditoría
 - `src/types/database.ts`: tipos del esquema
-- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0012`)
+- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0013`)
 - `scripts`: verificación de BD, aplicación de migraciones, bootstrap y smoke test
 - `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas y plan de Etapa 3
 

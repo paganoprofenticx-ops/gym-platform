@@ -3,7 +3,7 @@
 ## Requisitos
 
 - **Node.js 22+** y npm (verificado con Node v24.18.0 / npm 11.16.0)
-- **Supabase**: para la Opción A no hace falta Docker; para la Opción B sí (Supabase CLI + Docker Desktop)
+- **Supabase**: para la Opción A no hace falta Docker; para la Opción B sí (Supabase CLI + Docker Desktop). Migraciones actuales: `0001`–`0013`.
 
 ## Opción A — Usar el Supabase remoto (recomendada, sin Docker)
 
@@ -30,6 +30,13 @@ node scripts/bootstrap-admin.mjs --gym "KINETIC" --slug "kinetic" --name "Tu Nom
 ```
 
 Luego iniciá sesión en `/login` con ese correo y contraseña. Desde **Usuarios** podés invitar entrenadores y alumnos (reciben un correo para definir su contraseña) y desde **Alumnos** / **Entrenadores** los vinculás a sus fichas.
+
+Para crear un **super administrador** (acceso a `/gimnasios`, cambio de gimnasio activo y gestión de super-admins):
+
+```powershell
+$env:BOOTSTRAP_ADMIN_PASSWORD = "ContraseñaSeguraNoCompartida"
+node scripts/bootstrap-admin.mjs --name "Tu Nombre" --email "super@tu-gimnasio.com" --super
+```
 
 ## Opción B — Supabase 100% local con Docker
 
