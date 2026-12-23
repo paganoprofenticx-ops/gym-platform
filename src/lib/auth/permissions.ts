@@ -26,6 +26,8 @@ export type Permission =
   | "users:invite"
   | "audit:read"
   | "notifications:broadcast"
+  | "notifications:read:self"
+  | "notifications:update:self"
   | "gyms:manage"
   | "super_admins:manage";
 
@@ -63,6 +65,8 @@ const STUDENT_PERMISSIONS: readonly Permission[] = [
   "progress:write:self",
   "memberships:read:self",
   "payments:read:self",
+  "notifications:read:self",
+  "notifications:update:self",
 ];
 
 const SUPER_ADMIN_PERMISSIONS: readonly Permission[] = [

@@ -9,7 +9,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
 | 1. Arquitectura y planificación | ✅ Aprobada |
 | 2. Infraestructura | ✅ Implementada y verificada contra Supabase remoto |
 | 3. Panel administrativo + super_admin | ✅ Implementada y verificada contra Supabase remoto |
-| 4. Aplicación del alumno | ⏳ Pendiente |
+| 4. Aplicación del alumno (offline-first) | ✅ Implementada y verificada contra Supabase remoto |
 | 5. Membresías y pagos | ⏳ Pendiente |
 | 6. PWA y offline | ⏳ Pendiente |
 | 7. QA y optimización | ⏳ Pendiente |
@@ -26,7 +26,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
    ```bash
    cp .env.example .env.local
    ```
-2. Aplicar migraciones (`0001`–`0013`):
+2. Aplicar migraciones (`0001`–`0014`):
    ```bash
    # Local (requiere Docker)
    supabase start
@@ -90,6 +90,14 @@ Si el correo ya tenía una invitación pendiente como `admin` de ese mismo gimna
 | `/auditoria` | `audit:read` | Registro append-only paginado y filtrable |
 | `/gimnasios` | `gyms:manage` (solo super_admin) | Alta/edición/baja de gimnasios, asignación del admin dueño y cambio de gimnasio activo |
 
+## Módulo del alumno (Etapa 4)
+
+`/mi` ofrece tres pestañas (**Entrenar**, **Progreso**, **Avisos**) con rutina publicada, registro de series/reps/carga/RPE, historial de sesiones y volumen, mediciones corporales y notificaciones.
+
+El registro de entrenamientos es **offline-first**: los cambios se guardan en IndexedDB (`idb`, stores `pending_workouts` y `snapshot`) con UUID deterministas para `workout_exercises.id` y `workout_sets.client_id`. La sincronización (`syncWorkoutAction`) es idempotente por `(gym_id, client_uuid)` y reintenta sin duplicar sesiones, ejercicios ni series. Auto-sync drena sesiones `completed` al recuperar conexión; el botón **Sincronizar** incluye también las `in_progress`. El caché local de `/mi` se activa sin conexión.
+
+La migración `0014_fix_workout_sessions_rls.sql` corrige la política `sessions_read` para evaluar columnas de la fila en lugar de una función `STABLE` que consulta la misma tabla; sin este cambio, el upsert `INSERT ... ON CONFLICT DO UPDATE` fallaba con `42501`.
+
 ## Comandos de verificación
 
 ```bash
@@ -102,10 +110,11 @@ node scripts/smoke-stage3.mjs  # Smoke real de RLS/CRUD/publicación (datos efí
 $env:SMOKE_SUPER_EMAIL = "..."; $env:SMOKE_SUPER_PASSWORD = "..."
 node scripts/smoke-super-admin.mjs  # Smoke real del rol super_admin (datos efímeros)
 node scripts/smoke-gym-owner.mjs   # Smoke end-to-end del alta del dueño/admin de un gym (requiere dev server)
+node scripts/smoke-stage4.mjs      # Smoke real de /mi + sync offline idempotente (requiere dev server)
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (22 tests), `build` y `db:verify` ejecutados sin errores.
-Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs` y **10/10** en `smoke-gym-owner.mjs`.
+Estado actual: `typecheck`, `lint`, `test` (29 tests), `build` y `db:verify` ejecutados sin errores.
+Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs` y **15/15** en `smoke-stage4.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
 ## Estructura
@@ -115,7 +124,7 @@ Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación d
 - `src/components`: `ui` (shadcn/ui) y `shared` (componentes reutilizables)
 - `src/lib`: Supabase, autenticación/permisos, validación Zod, errores, auditoría
 - `src/types/database.ts`: tipos del esquema
-- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0013`)
+- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0014`)
 - `scripts`: verificación de BD, aplicación de migraciones, bootstrap y smoke test
 - `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas y plan de Etapa 3
 
