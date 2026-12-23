@@ -7,6 +7,7 @@ import { logSystemAudit } from "@/lib/audit";
 import { requireActionPermission } from "@/lib/auth/guards";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { uuidSchema } from "@/lib/validation/common";
+import { createGymOwnerSchema, type CreateGymOwnerInput } from "@/lib/validation/auth";
 import { gymSchema, type GymInput } from "@/lib/validation/gym";
 
 /** Crea un gimnasio y registra al super_admin actual como dueño de plataforma. */
@@ -107,8 +108,16 @@ export async function deleteGymAction(gymId: string): Promise<ActionResult> {
       .from("trainers")
       .select("id", { count: "exact", head: true })
       .eq("gym_id", id);
-    if ((students ?? 0) > 0 || (trainers ?? 0) > 0) {
-      throw new AppError("CONFLICT", "El gimnasio tiene alumnos o entrenadores; no se puede borrar");
+    const { count: owners } = await admin
+      .from("gym_members")
+      .select("user_id", { count: "exact", head: true })
+      .eq("gym_id", id)
+      .eq("role", "admin");
+    if ((students ?? 0) > 0 || (trainers ?? 0) > 0 || (owners ?? 0) > 0) {
+      throw new AppError(
+        "CONFLICT",
+        "El gimnasio tiene administradores, alumnos o entrenadores; no se puede borrar",
+      );
     }
 
     const { error } = await admin.from("gyms").delete().eq("id", id);
@@ -125,6 +134,100 @@ export async function deleteGymAction(gymId: string): Promise<ActionResult> {
 
     revalidatePath("/", "layout");
     return success(undefined);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * Crea (o habilita, si hubo una invitación pendiente) al administrador dueño de un
+ * gimnasio con contraseña directa: no depende de SMTP. Solo super_admin.
+ */
+export async function createGymOwnerAction(
+  input: CreateGymOwnerInput,
+): Promise<ActionResult<{ email: string; created: boolean }>> {
+  try {
+    const context = await requireActionPermission("gyms:manage");
+    const parsed = createGymOwnerSchema.parse(input);
+    const email = parsed.email.toLowerCase();
+    const admin = createAdminClient();
+
+    const { data: gym } = await admin
+      .from("gyms")
+      .select("id, name, slug")
+      .eq("id", parsed.gymId)
+      .maybeSingle();
+    if (!gym) throw new AppError("NOT_FOUND", "No se encontró el gimnasio");
+
+    const metadata = { full_name: parsed.fullName, role: "admin", gym_id: gym.id };
+    const { data: usersList } = await admin.auth.admin.listUsers({ perPage: 1000 });
+    const existing = (usersList?.users ?? []).find((u) => u.email?.toLowerCase() === email);
+
+    let userId: string;
+    let created = false;
+
+    if (existing) {
+      const { data: memberships } = await admin
+        .from("gym_members")
+        .select("gym_id, role")
+        .eq("user_id", existing.id);
+      if ((memberships ?? []).some((m) => m.role === "super_admin")) {
+        throw new AppError("CONFLICT", "Ese correo pertenece a un super administrador de plataforma");
+      }
+      const ownerMembership = (memberships ?? []).find(
+        (m) => m.gym_id === gym.id && m.role === "admin",
+      );
+      if (!ownerMembership) {
+        throw new AppError(
+          "CONFLICT",
+          "Ya existe una cuenta con ese correo. Cambiá su rol desde Usuarios o elegí otro correo",
+        );
+      }
+      // Invitación pendiente: habilitamos el acceso con contraseña sin enviar correo.
+      const { error: updateError } = await admin.auth.admin.updateUserById(existing.id, {
+        password: parsed.password,
+        email_confirm: true,
+        user_metadata: metadata,
+      });
+      if (updateError) throw updateError;
+      userId = existing.id;
+      await admin.from("profiles").update({ full_name: parsed.fullName, email }).eq("id", userId);
+    } else {
+      const { data: createdUser, error: createError } = await admin.auth.admin.createUser({
+        email,
+        password: parsed.password,
+        email_confirm: true,
+        user_metadata: metadata,
+      });
+      if (createError) throw createError;
+      userId = createdUser.user.id;
+      created = true;
+    }
+
+    // El trigger handle_new_auth_user ya crea profile, membresía y gimnasio activo;
+    // el upsert garantiza el estado correcto incluso si la invitación existediera.
+    const { error: memberError } = await admin.from("gym_members").upsert(
+      { gym_id: gym.id, user_id: userId, role: "admin", status: "active" },
+      { onConflict: "gym_id,user_id" },
+    );
+    if (memberError) throw memberError;
+
+    const { error: activeError } = await admin
+      .from("user_active_gym")
+      .upsert({ user_id: userId, gym_id: gym.id }, { onConflict: "user_id" });
+    if (activeError) throw activeError;
+
+    await logSystemAudit({
+      gymId: gym.id,
+      actorUserId: context.userId,
+      action: "insert",
+      entityType: "auth.user",
+      entityId: userId,
+      details: { email, full_name: parsed.fullName, role: "admin", gym: gym.slug },
+    });
+
+    revalidatePath("/", "layout");
+    return success({ email, created });
   } catch (error) {
     return failure(error);
   }

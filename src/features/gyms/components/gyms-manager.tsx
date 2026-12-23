@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Building2, Check, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,10 +20,12 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { FormField } from "@/components/shared/form-field";
 import {
   createGymAction,
+  createGymOwnerAction,
   deleteGymAction,
   switchGymAction,
   updateGymAction,
 } from "@/features/gyms/actions";
+import { createGymOwnerSchema } from "@/lib/validation/auth";
 import { gymSchema } from "@/lib/validation/gym";
 import { formatDate } from "@/lib/utils";
 
@@ -33,6 +35,7 @@ export type GymRow = {
   slug: string;
   created_at: string;
   members_count: number;
+  admins_count: number;
   students_count: number;
 };
 
@@ -43,8 +46,48 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [ownerGym, setOwnerGym] = useState<GymRow | undefined>();
+  const [ownerName, setOwnerName] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
+  const [ownerPassword, setOwnerPassword] = useState("");
+  const [ownerError, setOwnerError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<GymRow | undefined>();
   const [pending, startTransition] = useTransition();
+
+  function openOwnerForm(gym: GymRow) {
+    setOwnerGym(gym);
+    setOwnerName("");
+    setOwnerEmail("");
+    setOwnerPassword("");
+    setOwnerError(null);
+  }
+
+  function handleCreateOwner(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ownerGym) return;
+    const parsed = createGymOwnerSchema.safeParse({
+      gymId: ownerGym.id,
+      fullName: ownerName,
+      email: ownerEmail,
+      password: ownerPassword,
+    });
+    if (!parsed.success) {
+      setOwnerError(parsed.error.issues[0]?.message ?? "Revisá los datos");
+      return;
+    }
+    startTransition(async () => {
+      const result = await createGymOwnerAction(parsed.data);
+      if (!result.ok) {
+        setOwnerError(result.error.message);
+        return;
+      }
+      toast.success(result.data.created ? "Administrador creado" : "Acceso habilitado", {
+        description: `${result.data.email} ya puede ingresar con la contraseña definida.`,
+      });
+      setOwnerGym(undefined);
+      router.refresh();
+    });
+  }
 
   function openForm(gym?: GymRow) {
     setEditing(gym);
@@ -93,7 +136,8 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Gimnasios</h1>
           <p className="text-sm text-muted-foreground">
-            Administración de plataforma: creá tenants, editá datos y elegí el gimnasio activo.
+            Administración de plataforma: creá tenants, asigná el administrador dueño de cada gym y
+            elegí el gimnasio activo.
           </p>
         </div>
         <Button onClick={() => openForm()}>
@@ -110,6 +154,7 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
             <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Gimnasio</th>
+                <th className="px-4 py-3">Admins</th>
                 <th className="px-4 py-3">Miembros</th>
                 <th className="px-4 py-3">Alumnos</th>
                 <th className="px-4 py-3">Creado</th>
@@ -126,11 +171,26 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                     </div>
                     <p className="text-xs text-muted-foreground">{gym.slug}</p>
                   </td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldCheck className="size-4 text-muted-foreground" />
+                      {gym.admins_count}
+                    </span>
+                  </td>
                   <td className="px-4 py-3">{gym.members_count}</td>
                   <td className="px-4 py-3">{gym.students_count}</td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">{formatDate(gym.created_at)}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openOwnerForm(gym)}
+                        disabled={pending}
+                      >
+                        <UserPlus />
+                        {gym.admins_count > 0 ? "Otro admin" : "Asignar dueño"}
+                      </Button>
                       {gym.id === activeGymId ? null : (
                         <Button
                           size="sm"
@@ -146,7 +206,7 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                         <Pencil />
                         Editar
                       </Button>
-                      {gym.id === activeGymId || gym.students_count > 0 ? null : (
+                      {gym.id === activeGymId || gym.students_count > 0 || gym.admins_count > 0 ? null : (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -201,6 +261,70 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
               <Button type="submit" disabled={pending}>
                 {pending ? <Loader2 className="animate-spin" /> : null}
                 {editing ? "Guardar cambios" : "Crear gimnasio"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(ownerGym)} onOpenChange={(open) => !open && setOwnerGym(undefined)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Administrador de {ownerGym?.name ?? ""}</DialogTitle>
+            <DialogDescription>
+              Creá la cuenta del dueño con contraseña directa (sin depender de correo). Podrá
+              administrar su gimnasio e invitar entrenadores y alumnos desde «Usuarios».
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateOwner} className="space-y-4" noValidate>
+            {ownerError ? (
+              <p className="text-sm text-destructive" role="alert">{ownerError}</p>
+            ) : null}
+            <FormField label="Nombre y apellido" htmlFor="owner_name">
+              <Input
+                id="owner_name"
+                autoComplete="name"
+                value={ownerName}
+                onChange={(e) => setOwnerName(e.target.value)}
+                placeholder="Ana Pérez"
+              />
+            </FormField>
+            <FormField label="Correo electrónico" htmlFor="owner_email">
+              <Input
+                id="owner_email"
+                type="email"
+                autoComplete="email"
+                value={ownerEmail}
+                onChange={(e) => setOwnerEmail(e.target.value)}
+                placeholder="dueno@ejemplo.com"
+              />
+            </FormField>
+            <FormField
+              label="Contraseña"
+              htmlFor="owner_password"
+              hint="Mínimo 8 caracteres, con mayúscula y número."
+            >
+              <Input
+                id="owner_password"
+                type="password"
+                autoComplete="new-password"
+                value={ownerPassword}
+                onChange={(e) => setOwnerPassword(e.target.value)}
+                placeholder="ContraseñaSegura1"
+              />
+            </FormField>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOwnerGym(undefined)}
+                disabled={pending}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {pending ? <Loader2 className="animate-spin" /> : null}
+                Crear administrador
               </Button>
             </DialogFooter>
           </form>

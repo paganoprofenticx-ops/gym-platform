@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emailSchema, passwordSchema } from "@/lib/validation/common";
+import { emailSchema, passwordSchema, uuidSchema } from "@/lib/validation/common";
 
 export const loginSchema = z.object({
   email: emailSchema,
@@ -33,3 +33,13 @@ export const inviteUserSchema = z.object({
 });
 
 export type InviteUserInput = z.infer<typeof inviteUserSchema>;
+
+/** Alta directa del dueño/admin de un gimnasio a cargo del super administrador. */
+export const createGymOwnerSchema = z.object({
+  gymId: uuidSchema,
+  email: emailSchema,
+  fullName: z.string().trim().min(2, "Ingresá nombre y apellido").max(120),
+  password: passwordSchema,
+});
+
+export type CreateGymOwnerInput = z.infer<typeof createGymOwnerSchema>;

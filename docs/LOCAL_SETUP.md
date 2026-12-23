@@ -7,7 +7,7 @@
 
 ## Opción A — Usar el Supabase remoto (recomendada, sin Docker)
 
-El proyecto ya tiene `.env.local` apuntando al proyecto remoto de Supabase con las migraciones `0001`–`0012` aplicadas y la BD limpia.
+El proyecto ya tiene `.env.local` apuntando al proyecto remoto de Supabase con las migraciones `0001`–`0013` aplicadas, el gimnasio `KINETIC` (`kinetic`) y el super administrador `matias.pagano07@gmail.com` ya creados (sin datos de negocio de prueba).
 
 ```powershell
 cd C:\Users\matia\.gemini\antigravity-ide\scratch\gym-platform
@@ -38,6 +38,10 @@ $env:BOOTSTRAP_ADMIN_PASSWORD = "ContraseñaSeguraNoCompartida"
 node scripts/bootstrap-admin.mjs --name "Tu Nombre" --email "super@tu-gimnasio.com" --super
 ```
 
+### Asignar el dueño/admin de un gimnasio desde la UI
+
+Como super administrador, entrá a **Gimnasios** (`/gimnasios`) y tocá **Asignar dueño** en el gym correspondiente: se crea la cuenta con contraseña directa (no requiere SMTP) y queda como `admin` aislado por RLS en ese gimnasio. Desde ahí puede invitar entrenadores y alumnos en **Usuarios** y administrar su tenant. Si preferís por consola, `bootstrap-admin.mjs` sin `--super` crea el primer gimnasio + admin, pero se niega si ya existe un gimnasio.
+
 ## Opción B — Supabase 100% local con Docker
 
 1. Instalá Docker Desktop y la [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
@@ -46,7 +50,7 @@ node scripts/bootstrap-admin.mjs --name "Tu Nombre" --email "super@tu-gimnasio.c
    supabase start
    supabase db reset
    ```
-   `supabase db reset` ejecuta `supabase/migrations/*.sql` en orden (`0001`–`0012`).
+   `supabase db reset` ejecuta `supabase/migrations/*.sql` en orden (`0001`–`0013`).
 3. Copiá la URL y las keys locales que muestra `supabase status` a `.env.local`:
    - `API URL` → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon key` → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -68,6 +72,9 @@ npm run build       # Build de producción
 npm run start       # Servir el build de producción (http://localhost:3000)
 npm run db:verify   # Verifica esquema/RLS/funciones/grants contra SUPABASE_DB_URL
 node scripts/smoke-stage3.mjs  # Smoke real de RLS/CRUD/rutinas/auditoría (crea y borra datos efímeros)
+$env:SMOKE_SUPER_EMAIL = "matias.pagano07@gmail.com"; $env:SMOKE_SUPER_PASSWORD = "..."
+node scripts/smoke-super-admin.mjs  # Smoke del rol super_admin
+node scripts/smoke-gym-owner.mjs    # Smoke end-to-end del alta del dueño (requiere npm run dev)
 ```
 
 ### Aplicar una migración nueva al Supabase remoto (sin Docker)

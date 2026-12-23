@@ -10,13 +10,17 @@ export default async function GymsPage() {
 
   const [{ data: gyms }, { data: members }, { data: students }] = await Promise.all([
     admin.from("gyms").select("id, name, slug, created_at").order("created_at", { ascending: false }),
-    admin.from("gym_members").select("gym_id"),
+    admin.from("gym_members").select("gym_id, role"),
     admin.from("students").select("gym_id"),
   ]);
 
   const memberCounts = new Map<string, number>();
+  const adminCounts = new Map<string, number>();
   for (const row of members ?? []) {
     memberCounts.set(row.gym_id, (memberCounts.get(row.gym_id) ?? 0) + 1);
+    if (row.role === "admin") {
+      adminCounts.set(row.gym_id, (adminCounts.get(row.gym_id) ?? 0) + 1);
+    }
   }
   const studentCounts = new Map<string, number>();
   for (const row of students ?? []) {
@@ -29,6 +33,7 @@ export default async function GymsPage() {
     slug: gym.slug,
     created_at: gym.created_at,
     members_count: memberCounts.get(gym.id) ?? 0,
+    admins_count: adminCounts.get(gym.id) ?? 0,
     students_count: studentCounts.get(gym.id) ?? 0,
   }));
 

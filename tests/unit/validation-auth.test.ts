@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createGymOwnerSchema,
   forgotPasswordSchema,
   inviteUserSchema,
   loginSchema,
@@ -44,5 +45,33 @@ describe("validación de autenticación", () => {
   it("valida el correo de recuperación", () => {
     expect(forgotPasswordSchema.safeParse({ email: "ana@gym.com" }).success).toBe(true);
     expect(forgotPasswordSchema.safeParse({ email: "" }).success).toBe(false);
+  });
+
+  it("valida el alta directa del dueño/admin de un gimnasio", () => {
+    const gymId = "11111111-1111-4111-8111-111111111111";
+    expect(
+      createGymOwnerSchema.safeParse({
+        gymId,
+        email: "dueno@gym.com",
+        fullName: "Ana Pérez",
+        password: "Segura123",
+      }).success,
+    ).toBe(true);
+    expect(
+      createGymOwnerSchema.safeParse({
+        gymId: "no-uuid",
+        email: "dueno@gym.com",
+        fullName: "Ana Pérez",
+        password: "Segura123",
+      }).success,
+    ).toBe(false);
+    expect(
+      createGymOwnerSchema.safeParse({
+        gymId,
+        email: "dueno@gym.com",
+        fullName: "Ana Pérez",
+        password: "admin1234",
+      }).success,
+    ).toBe(false);
   });
 });

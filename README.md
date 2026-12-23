@@ -71,6 +71,12 @@ node scripts/bootstrap-admin.mjs --name "Tu Nombre" --email "super@tu-gimnasio.c
 
 Sin `--super` el script se niega a ejecutarse si ya existe un gimnasio. Luego ingresá en `/login` y usá **Usuarios** para invitar entrenadores y alumnos, y vinculalos a sus fichas desde **Alumnos** / **Entrenadores**. El super administrador cuenta además con **Gimnasios** (`/gimnasios`).
 
+### Asignar el administrador (dueño) de cada gimnasio
+
+Ingresá como super administrador → **Gimnasios** → **Asignar dueño** en el gimnasio correspondiente. Completás nombre, correo y contraseña y la cuenta queda activa de inmediato (**sin depender de SMTP**): ese usuario entra con rol `admin` acotado por RLS a su gimnasio y ya puede usar **Usuarios** para invitar entrenadores y alumnos, y gestionar alumnos, rutinas y pagos de su tenant.
+
+Si el correo ya tenía una invitación pendiente como `admin` de ese mismo gimnasio, el formulario habilita su contraseña; si pertenece a otra cuenta, te pide usar **Usuarios** para cambiar el rol en lugar de sobrescribirla.
+
 ## Módulos del panel (Etapa 3)
 
 | Ruta | Permiso | Funcionalidad |
@@ -82,7 +88,7 @@ Sin `--super` el script se niega a ejecutarse si ya existe un gimnasio. Luego in
 | `/rutinas`, `/rutinas/nueva`, `/rutinas/[id]` | `routines:write:all` / `:assigned` | Editor visual, borradores, publicación, versionado, notificación al alumno |
 | `/usuarios` | `users:invite` | Invitaciones, cambio de rol/estado, protección del último admin |
 | `/auditoria` | `audit:read` | Registro append-only paginado y filtrable |
-| `/gimnasios` | `gyms:manage` (solo super_admin) | Alta/edición/baja de gimnasios y cambio de gimnasio activo |
+| `/gimnasios` | `gyms:manage` (solo super_admin) | Alta/edición/baja de gimnasios, asignación del admin dueño y cambio de gimnasio activo |
 
 ## Comandos de verificación
 
@@ -95,10 +101,11 @@ npm run db:verify   # Esquema, RLS, funciones, buckets y grants contra Supabase
 node scripts/smoke-stage3.mjs  # Smoke real de RLS/CRUD/publicación (datos efímeros)
 $env:SMOKE_SUPER_EMAIL = "..."; $env:SMOKE_SUPER_PASSWORD = "..."
 node scripts/smoke-super-admin.mjs  # Smoke real del rol super_admin (datos efímeros)
+node scripts/smoke-gym-owner.mjs   # Smoke end-to-end del alta del dueño/admin de un gym (requiere dev server)
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (21 tests), `build` y `db:verify` ejecutados sin errores.
-Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada) y **9/9** en `smoke-super-admin.mjs`.
+Estado actual: `typecheck`, `lint`, `test` (22 tests), `build` y `db:verify` ejecutados sin errores.
+Smoke test real contra Supabase remoto: **27/27 verificaciones OK** (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs` y **10/10** en `smoke-gym-owner.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
 ## Estructura

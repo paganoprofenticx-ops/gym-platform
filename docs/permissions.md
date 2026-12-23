@@ -27,7 +27,7 @@ Matriz implementada en `src/lib/auth/permissions.ts` y reforzada en `supabase/mi
 - `has_role('admin')` devuelve `true` para un `super_admin` en su gimnasio activo, por lo que hereda todos los permisos/RLS de administrador sin duplicar políticas.
 - `select_active_gym(gym_id)` permite a un `super_admin` activar **cualquier** gimnasio y le crea/activa una membresía `admin` local para preservar la FK compuesta de `user_active_gym`.
 - Políticas adicionales: `gyms_super_admin_all`, `gym_members_super_admin_all`, `profiles_super_admin_select`, `audit_logs_super_admin_select`.
-- `/gimnasios` (solo `gyms:manage`): crear, editar, activar y borrar gimnasios vacíos.
+- `/gimnasios` (solo `gyms:manage`): crear, editar, activar y borrar gimnasios vacíos, y asignar el administrador dueño de cada gimnasio (`createGymOwnerAction`, contraseña directa sin SMTP; no escala a `super_admin`).
 - Solo un `super_admin` puede invitar, asignar, degradar o desactivar a otro `super_admin` (UI, Server Actions y `prevent_last_admin_removal`).
 
 ## Notas de aplicación
