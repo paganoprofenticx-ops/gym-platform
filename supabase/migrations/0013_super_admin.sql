@@ -127,16 +127,20 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Políticas de plataforma (solo super_admin)
 -- ---------------------------------------------------------------------------
+drop policy if exists gyms_super_admin_all on public.gyms;
 create policy gyms_super_admin_all on public.gyms for all to authenticated
   using (public.is_super_admin())
   with check (public.is_super_admin());
 
+drop policy if exists gym_members_super_admin_all on public.gym_members;
 create policy gym_members_super_admin_all on public.gym_members for all to authenticated
   using (public.is_super_admin())
   with check (public.is_super_admin());
 
+drop policy if exists profiles_super_admin_select on public.profiles;
 create policy profiles_super_admin_select on public.profiles for select to authenticated
   using (public.is_super_admin());
 
+drop policy if exists audit_logs_super_admin_select on public.audit_logs;
 create policy audit_logs_super_admin_select on public.audit_logs for select to authenticated
   using (public.is_super_admin());
