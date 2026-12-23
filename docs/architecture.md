@@ -20,14 +20,14 @@
 | `/panel` | `(dashboard)` | `admin`, `trainer` |
 | `/mi` | `(member)` | `student` |
 
-## Verificación de migraciones y RLS (pendiente de instancia Supabase)
+## Verificación de migraciones y RLS
 
-Sin Docker ni proyecto Supabase vinculado no es posible ejecutar `supabase db reset` en este entorno. Al disponer de una instancia:
+Las migraciones `0001`–`0013` están aplicadas en el proyecto remoto y verificadas con `npm run db:verify` y los smoke tests reales (`scripts/smoke-stage3.mjs`, `scripts/smoke-super-admin.mjs`, `scripts/smoke-gym-owner.mjs`). Para un entorno local con Docker:
 
 ```bash
 supabase start          # o: supabase link --project-ref <ref>
-supabase db reset       # aplica 0001..0006
-npm run db:types        # regenera tipos oficiales
+supabase db reset       # aplica 0001..0013
+npm run db:types        # regenera tipos oficiales (requiere Docker/Podman)
 ```
 
 Comprobaciones mínimas de aislamiento (ejecutar como `authenticated` con JWT de cada rol):

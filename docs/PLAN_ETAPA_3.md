@@ -1,12 +1,12 @@
 ﻿# Plan completo — Gym Platform (KINETIC)
 
 > Fuente de seguimiento para avances y pendientes.  
-> Última actualización: 2026-12-22.
+> Última actualización: 2026-12-23.
 
 ## Contexto
 - **Producto:** PaaS web para gimnasios (Mobile First), multi-tenant desde el día 1.
 - **Stack:** Next.js App Router + React 19 + TS strict + Tailwind v4 + shadcn/ui + Supabase (Postgres/Auth/Storage/RLS) + RHF + Zod + Recharts + PWA (`public/sw.js` + `idb`).
-- **Roles:** `admin`, `trainer`, `student`. Permisos en frontend, Server Actions y RLS.
+- **Roles:** `super_admin`, `admin`, `trainer`, `student`. Permisos en frontend, Server Actions y RLS.
 - **Proyecto Supabase:** `tfgrwfxxhtrnpozknszw` (pooler `aws-0-us-west-2.pooler.supabase.com:5432`).
 - **Ruta del proyecto:** `C:\Users\matia\.gemini\antigravity-ide\scratch\gym-platform`.
 
@@ -83,7 +83,8 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 
 #### 3.9 Calidad / pruebas / docs
 - [x] Rol `super_admin` (migración `0013`): `is_super_admin()`, herencia de `has_role('admin')`, `select_active_gym` cross-tenant, políticas de plataforma, `/gimnasios`, permisos `gyms:manage` y `super_admins:manage`, `bootstrap-admin.mjs --super`. Smoke real `scripts/smoke-super-admin.mjs`: **9/9 OK**.
-- [x] Tests unitarios etapa 3 (`tests/unit/validation-gym.test.ts`, `tests/unit/query.test.ts`): 21 tests en total.
+- [x] Alta directa del administrador dueño de cada gimnasio desde `/gimnasios` (`createGymOwnerAction`, sin depender de SMTP). Smoke end-to-end `scripts/smoke-gym-owner.mjs`: **10/10 OK**.
+- [x] Tests unitarios etapa 3: 22 tests en total.
 - [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run db:verify` sin errores.
 - [x] Smoke test real contra Supabase (`node scripts/smoke-stage3.mjs`): **27/27 verificaciones OK** (CRUD, RLS positiva/negativa, cambio de rol/estado, publicación, archivado, notificaciones, auditoría y limpieza en cascada).
 - [x] `README.md` y docs actualizados.
@@ -97,11 +98,18 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 - `0012_service_role_cleanup.sql`: corrige `prevent_last_admin_removal` (un trigger `BEFORE` que devolvía `NULL` omitía silenciosamente los cambios de rol/estado permitidos; ahora devuelve `OLD`/`NEW`) y permite el borrado en cascada de un tenant por `service_role` sin debilitar el guard de último administrador ni el append-only para usuarios.
 - `0013_super_admin.sql`: agrega el rol `super_admin` de plataforma, `is_super_admin()`, herencia de `has_role('admin')`, cambio de gimnasio activo sin membresía previa y políticas cross-tenant acotadas a super-admins.
 
+## Pendientes del plan original (Etapas 4–7)
+- [ ] **Etapa 4 — Aplicación del alumno:** `/mi` hoy es solo un resumen de lectura (rutina publicada + membresía); faltan detalle de días/ejercicios de la rutina, registro de sesiones/series (`workout_sessions`, `workout_sets`), historial, mediciones/progreso y notificaciones.
+- [ ] **Etapa 5 — Membresías y pagos:** alta/gestión de planes, vencimientos/renovaciones, cobros con Mercado Pago (webhook firmado + `webhook_events` para idempotencia). Hoy solo hay pagos manuales confirmados por admin.
+- [ ] **Etapa 6 — PWA y offline:** `manifest.ts`, íconos PNG/splash, `public/sw.js`, cola offline con `idb` + sincronización de entrenamientos, Web Push (claves VAPID) y upload de media de ejercicios a Storage `exercise-media`.
+- [ ] **Etapa 7 — QA y optimización:** tests E2E, auditoría de rendimiento/seguridad y preparación de lanzamiento (HTTPS, SMTP, MFA, timezone de producción).
+
 ## Pendientes / riesgos conocidos
-- [ ] Generar tipos oficiales con `npm run db:types` cuando haya Docker/Podman (hoy tipos manuales).
-- [ ] No hay repo git en el proyecto (cambios sin commits).
+- [ ] Generar tipos oficiales con `npm run db:types` cuando haya Docker/Podman (hoy tipos manuales sincronizados con `0013`).
+- [ ] Configurar SMTP en Supabase para que lleguen los correos de invitación y recuperación (el alta de dueños/admin ya funciona sin SMTP).
+- [ ] Reemplazar la contraseña temporal `admin1234` del super admin por una segura y activar MFA antes de exponer la app.
 - [x] Bootstrap: gimnasio `KINETIC` (`kinetic`) y super administrador creados en la BD remota. Sin datos de negocio de prueba.
-- [ ] Upload de media de ejercicios a Storage `exercise-media` (etapa de multimedia).
+- [x] Repositorio Git (`https://github.com/paganoprofenticx-ops/gym-platform.git`, rama `main`) con todo commiteado y pusheado.
 
 ## Comandos útiles
 ```powershell
