@@ -58,11 +58,12 @@ export async function saveMembershipPlanAction(
       description: parsed.description?.trim() || null,
     };
 
-    const { data, error } = input.id
+    const planId = input.id ? uuidSchema.parse(input.id) : null;
+    const { data, error } = planId
       ? await supabase
           .from("membership_plans")
           .update(payload)
-          .eq("id", input.id)
+          .eq("id", planId)
           .eq("gym_id", context.gymId)
           .select("id")
           .single()
@@ -107,11 +108,12 @@ export async function saveMembershipAction(
       cancelled_at: null,
     };
 
-    const { data, error } = input.id
+    const membershipId = input.id ? uuidSchema.parse(input.id) : null;
+    const { data, error } = membershipId
       ? await supabase
           .from("memberships")
           .update(payload)
-          .eq("id", input.id)
+          .eq("id", membershipId)
           .eq("gym_id", context.gymId)
           .select("id")
           .single()
@@ -174,6 +176,8 @@ export async function refreshMembershipStatusesAction(): Promise<ActionResult<un
           body: notification.body,
           url: "/mi",
           tag: notification.type,
+        }).catch((err) => {
+          console.error("[billing] Push no entregado", err instanceof Error ? err.message : err);
         });
       }
     }

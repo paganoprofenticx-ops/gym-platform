@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, ShieldCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,6 +21,8 @@ import { inviteUserAction } from "@/features/auth/actions";
 import { setMemberStatusAction, updateMemberRoleAction } from "@/features/users/actions";
 import { inviteUserSchema, type InviteUserInput } from "@/lib/validation/auth";
 import { roleLabel } from "@/lib/auth/permissions";
+import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
+import { toAppError } from "@/lib/errors";
 import { formatDate, getInitials } from "@/lib/utils";
 import type { EntityStatus, MemberRole } from "@/types/database";
 
@@ -65,11 +68,14 @@ export function UsersManager({
     }
     setInvitePending(true);
     try {
-      const result: Awaited<ReturnType<typeof inviteUserAction>> = await inviteUserAction(
-        parsed.data satisfies InviteUserInput,
+      const result: Awaited<ReturnType<typeof inviteUserAction>> = await withTimeout(
+        inviteUserAction(parsed.data satisfies InviteUserInput),
+        MAIL_TIMEOUT_MS + 2_000,
+        "El envío de la invitación tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado e intentá nuevamente.",
       );
       if (!result.ok) {
         setInviteError(result.error.message);
+        toast.error("No se pudo enviar la invitación", { description: result.error.message });
         return;
       }
       toast.success("Invitación enviada", {
@@ -80,6 +86,10 @@ export function UsersManager({
       setRole("student");
       setInviteOpen(false);
       router.refresh();
+    } catch (error) {
+      const message = toAppError(error).message;
+      setInviteError(message);
+      toast.error("Error de envío", { description: message });
     } finally {
       setInvitePending(false);
     }
@@ -88,24 +98,40 @@ export function UsersManager({
   function changeRole(member: MemberRow, next: MemberRole) {
     if (next === member.role) return;
     startTransition(async () => {
-      const result = await updateMemberRoleAction(member.id, next);
-      if (!result.ok) {
-        toast.error(result.error.message);
-        return;
+      try {
+        const result = await withTimeout(
+          updateMemberRoleAction(member.id, next),
+          DEFAULT_TIMEOUT_MS,
+          "No se pudo actualizar el rol a tiempo. Reintentá en unos segundos.",
+        );
+        if (!result.ok) {
+          toast.error(result.error.message);
+          return;
+        }
+        toast.success("Rol actualizado");
+      } catch (error) {
+        toast.error(toAppError(error).message);
       }
-      toast.success("Rol actualizado");
     });
   }
 
   function changeStatus(member: MemberRow, next: EntityStatus) {
     if (next === member.status) return;
     startTransition(async () => {
-      const result = await setMemberStatusAction(member.id, next);
-      if (!result.ok) {
-        toast.error(result.error.message);
-        return;
+      try {
+        const result = await withTimeout(
+          setMemberStatusAction(member.id, next),
+          DEFAULT_TIMEOUT_MS,
+          "No se pudo actualizar el estado a tiempo. Reintentá en unos segundos.",
+        );
+        if (!result.ok) {
+          toast.error(result.error.message);
+          return;
+        }
+        toast.success("Estado actualizado");
+      } catch (error) {
+        toast.error(toAppError(error).message);
       }
-      toast.success("Estado actualizado");
     });
   }
 
@@ -113,7 +139,7 @@ export function UsersManager({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Usuarios y accesos</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight">Usuarios y accesos</h1>
           <p className="text-sm text-muted-foreground">
             Invitaciones, roles y estados del equipo. El registro público está desactivado.
           </p>
@@ -136,9 +162,9 @@ export function UsersManager({
           description="Invitá al primer administrador, entrenador o alumno."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="kinetic-surface overflow-x-auto rounded-2xl">
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
+            <thead className="border-b border-white/[0.07] font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Usuario</th>
                 <th className="px-4 py-3">Rol</th>
@@ -146,19 +172,21 @@ export function UsersManager({
                 <th className="px-4 py-3">Ingreso</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-white/[0.06]">
               {members.map((member) => (
-                <tr key={member.id} className="hover:bg-accent/40">
+                <tr key={member.id} className="transition-colors hover:bg-white/[0.025]">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/12 font-mono text-xs font-bold text-primary">
                         {getInitials(member.full_name || "U", member.email?.split("@")[0] ?? "")}
                       </span>
                       <div>
                         <p className="font-medium">
                           {member.full_name || member.email || "Sin nombre"}
                           {member.user_id === currentUserId ? (
-                            <span className="ml-2 text-xs text-muted-foreground">(vos)</span>
+                            <span className="ml-2 font-mono text-[10px] uppercase text-primary/80">
+                              vos
+                            </span>
                           ) : null}
                         </p>
                         <p className="text-xs text-muted-foreground">{member.email ?? "Sin correo"}</p>
@@ -171,7 +199,7 @@ export function UsersManager({
                       value={member.role}
                       disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
                       onChange={(event) => changeRole(member, event.target.value as MemberRole)}
-                      className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0b0f14] px-2.5 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none disabled:opacity-60"
                     >
                       {roles.map((r) => (
                         <option key={r} value={r}>
@@ -186,7 +214,7 @@ export function UsersManager({
                       value={member.status}
                       disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
                       onChange={(event) => changeStatus(member, event.target.value as EntityStatus)}
-                      className="h-9 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0b0f14] px-2.5 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none disabled:opacity-60"
                     >
                       {STATUSES.map((s) => (
                         <option key={s} value={s}>
@@ -195,7 +223,7 @@ export function UsersManager({
                       ))}
                     </select>
                   </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">
+                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
                     {formatDate(member.joined_at)}
                   </td>
                 </tr>
@@ -210,18 +238,17 @@ export function UsersManager({
         ficha de alumno o entrenador, usá el selector «Usuario de la app» en esos módulos.
       </p>
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+      <Dialog open={inviteOpen} onOpenChange={(open) => !invitePending && setInviteOpen(open)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Invitar usuario</DialogTitle>
             <DialogDescription>
-              Se enviará un correo de invitación para que configure su contraseña.
+              Se enviará un correo de invitación para que configure su contraseña. Requiere SMTP
+              conectado.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleInvite} className="space-y-4" noValidate>
-            {inviteError ? (
-              <p className="text-sm text-destructive" role="alert">{inviteError}</p>
-            ) : null}
+            {inviteError ? <Alert variant="destructive">{inviteError}</Alert> : null}
             <FormField label="Nombre y apellido" htmlFor="invite_name">
               <Input
                 id="invite_name"
@@ -229,6 +256,7 @@ export function UsersManager({
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Ana Pérez"
+                disabled={invitePending}
               />
             </FormField>
             <FormField label="Correo electrónico" htmlFor="invite_email">
@@ -239,14 +267,16 @@ export function UsersManager({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ana@ejemplo.com"
+                disabled={invitePending}
               />
             </FormField>
             <FormField label="Rol" htmlFor="invite_role">
               <select
                 id="invite_role"
                 value={role}
+                disabled={invitePending}
                 onChange={(e) => setRole(e.target.value as MemberRole)}
-                className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-11 w-full rounded-xl border border-white/[0.1] bg-[#0b0f14] px-3 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none"
               >
                 {roles.map((r) => (
                   <option key={r} value={r}>
@@ -261,7 +291,7 @@ export function UsersManager({
               </Button>
               <Button type="submit" disabled={invitePending}>
                 {invitePending ? <Loader2 className="animate-spin" /> : <Plus />}
-                Enviar invitación
+                {invitePending ? "Enviando…" : "Enviar invitación"}
               </Button>
             </DialogFooter>
           </form>

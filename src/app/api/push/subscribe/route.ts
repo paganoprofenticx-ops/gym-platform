@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { pushSubscriptionSchema } from "@/lib/validation/push";
+import { checkRateLimit } from "@/lib/security";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -9,6 +10,18 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ ok: false, error: "No autenticado" }, { status: 401 });
+  }
+
+  const rate = checkRateLimit({
+    key: `push:sub:${user.id}`,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Demasiados intentos" },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
   }
 
   const { data: gymId } = await supabase.rpc("current_gym_id");

@@ -1,11 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logSystemAudit } from "@/lib/audit";
 import { failure, success, type ActionResult, AppError } from "@/lib/errors";
 import { requireActionPermission } from "@/lib/auth/guards";
+import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
+import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
 import {
   forgotPasswordSchema,
   inviteUserSchema,
@@ -20,8 +23,22 @@ import {
 export async function signInAction(input: LoginInput): Promise<ActionResult> {
   try {
     const parsed = loginSchema.parse(input);
+    const requestHeaders = await headers();
+    const ip = getClientIpFromHeaders(requestHeaders);
+    const emailKey = parsed.email.toLowerCase();
+
+    const rateByIp = checkRateLimit({ key: `auth:login:ip:${ip}`, limit: 15, windowMs: 5 * 60_000 });
+    const rateByEmail = checkRateLimit({ key: `auth:login:email:${emailKey}`, limit: 8, windowMs: 5 * 60_000 });
+    if (!rateByIp.allowed || !rateByEmail.allowed) {
+      throw new AppError("RATE_LIMITED", "Demasiados intentos. Esperá unos minutos antes de reintentar");
+    }
+
     const supabase = await createClient();
-    const { data, error } = await supabase.auth.signInWithPassword(parsed);
+    const { data, error } = await withTimeout(
+      supabase.auth.signInWithPassword(parsed),
+      DEFAULT_TIMEOUT_MS,
+      "El servidor de autenticación no respondió a tiempo. Verificá tu conexión e intentá nuevamente.",
+    );
     if (error) {
       if (error.status === 400 || error.status === 401) {
         throw new AppError("UNAUTHORIZED", "Correo o contraseña incorrectos");
@@ -77,14 +94,35 @@ export async function requestPasswordResetAction(
 ): Promise<ActionResult> {
   try {
     const parsed = forgotPasswordSchema.parse(input);
-    const supabase = await createClient();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const { error } = await supabase.auth.resetPasswordForEmail(parsed.email, {
-      redirectTo: `${appUrl}/auth/callback?next=/reset-password`,
-    });
-    if (error) throw error;
+    const requestHeaders = await headers();
+    const ip = getClientIpFromHeaders(requestHeaders);
+    const rate = checkRateLimit({ key: `auth:reset:ip:${ip}`, limit: 5, windowMs: 10 * 60_000 });
+    if (!rate.allowed) {
+      throw new AppError("RATE_LIMITED", "Demasiadas solicitudes. Esperá unos minutos");
+    }
 
-    // Respuesta genérica para no revelar si el correo existe.
+    const supabase = await createClient();
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    const { error } = await withTimeout(
+      supabase.auth.resetPasswordForEmail(parsed.email, {
+        redirectTo: `${appUrl}/api/auth/callback?next=/reset-password&type=recovery`,
+      }),
+      MAIL_TIMEOUT_MS,
+      "El servicio de correo no respondió a tiempo. Es posible que la mensajería no esté conectada todavía.",
+    );
+    if (error) {
+      if (error.status === 429) {
+        throw new AppError("RATE_LIMITED", "Demasiadas solicitudes. Esperá unos minutos");
+      }
+      if (/smtp|error sending|email.*send|mail.*service|not authorized/i.test(error.message ?? "")) {
+        throw new AppError(
+          "SERVICE_UNAVAILABLE",
+          "El servicio de mensajería por correo no está configurado o no responde. Intentá más tarde o contactá al administrador.",
+        );
+      }
+    }
+
+    // Respuesta genérica para evitar enumeración de usuarios.
     return success(undefined);
   } catch (error) {
     return failure(error);
@@ -100,8 +138,24 @@ export async function updatePasswordAction(input: ResetPasswordInput): Promise<A
     } = await supabase.auth.getUser();
     if (!user) throw new AppError("UNAUTHORIZED", "Sesión inválida o expirada");
 
-    const { error } = await supabase.auth.updateUser({ password: parsed.password });
+    const { error } = await withTimeout(
+      supabase.auth.updateUser({ password: parsed.password }),
+      DEFAULT_TIMEOUT_MS,
+      "No pudimos actualizar tu contraseña a tiempo. Intentá nuevamente.",
+    );
     if (error) throw error;
+
+    const { data: gymId } = await supabase.rpc("current_gym_id");
+    if (gymId) {
+      await logSystemAudit({
+        gymId,
+        actorUserId: user.id,
+        action: "settings_change",
+        entityType: "auth.user",
+        entityId: user.id,
+        details: { event: "password_updated" },
+      });
+    }
 
     return success(undefined);
   } catch (error) {
@@ -119,14 +173,18 @@ export async function inviteUserAction(input: InviteUserInput): Promise<ActionRe
     }
     const admin = createAdminClient();
 
-    const { error } = await admin.auth.admin.inviteUserByEmail(parsed.email, {
-      data: {
-        full_name: parsed.fullName,
-        role: parsed.role,
-        gym_id: context.gymId,
-      },
-      redirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/auth/callback?next=/reset-password`,
-    });
+    const { error } = await withTimeout(
+      admin.auth.admin.inviteUserByEmail(parsed.email, {
+        data: {
+          full_name: parsed.fullName,
+          role: parsed.role,
+          gym_id: context.gymId,
+        },
+        redirectTo: `${(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "")}/api/auth/callback?next=/reset-password&type=invite`,
+      }),
+      MAIL_TIMEOUT_MS,
+      "El envío de la invitación tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",
+    );
     if (error) throw error;
 
     await logSystemAudit({

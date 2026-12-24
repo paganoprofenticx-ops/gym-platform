@@ -4,7 +4,7 @@
  *   y fallback a /offline.html. Nunca se cachean respuestas /api/.
  * - Web Push: muestra notificación y abre la app en el destino indicado.
  */
-const VERSION = "kinetic-v6";
+const VERSION = "kinetic-v7";
 const STATIC_CACHE = `kinetic-static-${VERSION}`;
 const PAGE_CACHE = `kinetic-pages-${VERSION}`;
 const SHELL_CACHE = `kinetic-shell-${VERSION}`;
@@ -112,6 +112,21 @@ async function cacheFirstStatic(request) {
   return response;
 }
 
+function sanitizeNotificationUrl(raw) {
+  if (typeof raw !== "string") return "/mi";
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+    return "/mi";
+  }
+  try {
+    const resolved = new URL(trimmed, self.location.origin);
+    if (resolved.origin !== self.location.origin) return "/mi";
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return "/mi";
+  }
+}
+
 self.addEventListener("push", (event) => {
   let payload = { title: "KINETIC", body: "", url: "/mi", tag: "kinetic" };
   try {
@@ -119,20 +134,21 @@ self.addEventListener("push", (event) => {
   } catch {
     // Carga útil vacía: se usa el título por defecto.
   }
+  const safeUrl = sanitizeNotificationUrl(payload.url);
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body || undefined,
+    self.registration.showNotification(String(payload.title || "KINETIC").slice(0, 120), {
+      body: payload.body ? String(payload.body).slice(0, 240) : undefined,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: payload.tag || "kinetic",
-      data: { url: payload.url || "/mi" },
+      tag: String(payload.tag || "kinetic").slice(0, 64),
+      data: { url: safeUrl },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = event.notification.data?.url ?? "/mi";
+  const target = sanitizeNotificationUrl(event.notification.data?.url);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {

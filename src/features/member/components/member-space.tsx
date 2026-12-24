@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CloudUpload, CreditCard, Dumbbell, History, Loader2, Wifi, WifiOff } from "lucide-react";
+import { Bell, CloudUpload, CreditCard, Dumbbell, History, Loader2, QrCode, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { WorkoutTracker } from "@/features/member/components/workout-tracker";
+import { AccessPassPanel } from "@/features/member/components/access-pass-panel";
 import { SessionHistory } from "@/features/member/components/session-history";
 import { NotificationsPanel } from "@/features/member/components/notifications-panel";
 import { MembershipPanel } from "@/features/member/components/membership-panel";
@@ -18,7 +19,7 @@ import { syncPendingWorkouts } from "@/lib/offline/sync";
 import type { MemberHomeData } from "@/features/member/queries";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
-type Tab = "train" | "history" | "membership" | "notifications";
+type Tab = "train" | "pass" | "history" | "membership" | "notifications";
 
 export function MemberSpace({
   data,
@@ -79,29 +80,52 @@ export function MemberSpace({
     runSync(false);
   }, [online, runSync]);
 
+  const navItems: { id: Tab; label: string; icon: typeof Dumbbell; badge?: number }[] = [
+    { id: "train", label: "Entrenar", icon: Dumbbell },
+    { id: "pass", label: "Pase", icon: QrCode },
+    { id: "history", label: "Progreso", icon: History },
+    { id: "membership", label: "Plan", icon: CreditCard },
+    { id: "notifications", label: "Avisos", icon: Bell, badge: unread },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="space-y-1">
-        <p className="text-xs uppercase tracking-widest text-primary">Mi espacio</p>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Hola, {data.student?.first_name ?? "atleta"}
-        </h1>
-        <p className="text-sm text-muted-foreground">Todo listo para tu próximo entrenamiento.</p>
+    <div className="space-y-5 animate-kinetic-rise">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
+            <span className="size-1.5 rounded-full bg-primary animate-kinetic-pulse" />
+            Mi espacio
+          </p>
+          <h1 className="font-display text-2xl font-bold tracking-tight">
+            Hola, {data.student?.first_name ?? "atleta"}
+          </h1>
+          <p className="text-xs text-muted-foreground">Todo listo para superar tu marca hoy.</p>
+        </div>
+        <span
+          className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold ${
+            online
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+          }`}
+        >
+          {online ? <Wifi className="size-3" /> : <WifiOff className="size-3" />}
+          {online ? "Live" : "Offline"}
+        </span>
       </div>
 
       {!online ? (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
-          <WifiOff className="size-4 shrink-0" />
+        <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <WifiOff className="size-4 shrink-0 text-amber-400" />
           <span>
-            Sin conexión · tus entrenamientos se guardan en este dispositivo.
-            {cachedAt ? ` Datos locales del ${formatDateTime(cachedAt)}.` : ""}
+            Sin conexión · tus entrenamientos se guardan localmente.
+            {cachedAt ? ` Snapshot del ${formatDateTime(cachedAt)}.` : ""}
           </span>
         </div>
       ) : pending > 0 ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent/40 p-3 text-xs">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-primary/30 bg-primary/[0.06] p-3 text-xs">
           <span className="flex items-center gap-2">
             <CloudUpload className="size-4 text-primary" />
-            {pending} entrenamiento{pending === 1 ? "" : "s"} pendiente{pending === 1 ? "" : "s"} de sincronizar
+            {pending} entreno{pending === 1 ? "" : "s"} pendiente{pending === 1 ? "" : "s"}
           </span>
           <Button size="sm" variant="secondary" disabled={syncing} onClick={() => runSync(true)}>
             {syncing ? <Loader2 className="size-3.5 animate-spin" /> : null}
@@ -109,39 +133,6 @@ export function MemberSpace({
           </Button>
         </div>
       ) : null}
-
-      <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1">
-        {(
-          [
-            { id: "train", label: "Entrenar", icon: Dumbbell, badge: null },
-            { id: "history", label: "Progreso", icon: History, badge: null },
-            { id: "membership", label: "Membresía", icon: CreditCard, badge: null },
-            { id: "notifications", label: "Avisos", icon: Bell, badge: unread },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
-              tab === item.id
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground"
-            }`}
-          >
-            <item.icon className="size-4" />
-            {item.label}
-            {item.badge ? (
-              <Badge
-                variant="secondary"
-                className="size-4 justify-center p-0 text-[10px] leading-none"
-              >
-                {item.badge}
-              </Badge>
-            ) : null}
-          </button>
-        ))}
-      </div>
 
       {tab === "train" ? (
         <div className="space-y-4">
@@ -156,15 +147,15 @@ export function MemberSpace({
           <div className="grid grid-cols-2 gap-3">
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-xs uppercase tracking-wider text-muted-foreground">
+                <CardTitle className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                   Membresía
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 {data.membership ? (
                   <div className="space-y-1">
-                    <p className="text-sm font-semibold">{data.membership.plan_name}</p>
-                    <p className="text-sm font-bold tabular-nums">
+                    <p className="truncate text-sm font-semibold">{data.membership.plan_name}</p>
+                    <p className="font-mono text-xs font-bold tabular-nums text-foreground/90">
                       {formatDate(data.membership.end_date)}
                     </p>
                     <Badge variant={data.membership.status === "active" ? "default" : "destructive"}>
@@ -178,15 +169,15 @@ export function MemberSpace({
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Estado
+                <CardTitle className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Sincronización
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="flex items-center gap-1.5 text-sm font-semibold">
                   {online ? (
                     <>
-                      <Wifi className="size-4 text-primary" /> En línea
+                      <Wifi className="size-4 text-primary" /> Conectado
                     </>
                   ) : (
                     <>
@@ -194,7 +185,7 @@ export function MemberSpace({
                     </>
                   )}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                   {pending === 0 ? "Todo sincronizado" : `${pending} en cola`}
                 </p>
               </CardContent>
@@ -202,6 +193,8 @@ export function MemberSpace({
           </div>
         </div>
       ) : null}
+
+      {tab === "pass" ? <AccessPassPanel /> : null}
 
       {tab === "history" ? (
         <SessionHistory sessions={data.sessions} measurements={data.measurements} />
@@ -229,12 +222,12 @@ export function MemberSpace({
 
       {tab === "train" && data.routine ? (
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="text-sm">{data.routine.name}</CardTitle>
-              <span className="text-xs text-muted-foreground">v{data.routine.version}</span>
+              <Badge variant="outline">v{data.routine.version}</Badge>
             </div>
-            <CardDescription>
+            <CardDescription className="text-xs">
               {data.routine.goal ?? "Rutina asignada"}
               {data.routine.start_date || data.routine.end_date
                 ? ` · ${data.routine.start_date ? formatDate(data.routine.start_date) : "Sin inicio"} → ${
@@ -245,6 +238,45 @@ export function MemberSpace({
           </CardHeader>
         </Card>
       ) : null}
+
+      {/* Bottom Navigation Bar flotante estilo app nativa */}
+      <nav
+        aria-label="Navegación del alumno"
+        className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="kinetic-glass grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.1] p-1.5 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.85)]">
+          {navItems.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition-all duration-150 active:scale-95 ${
+                  active
+                    ? "bg-primary text-primary-foreground shadow-[0_0_20px_-6px_rgba(196,255,62,0.65)]"
+                    : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground"
+                }`}
+              >
+                <item.icon className="size-4" />
+                <span>{item.label}</span>
+                {item.badge ? (
+                  <span
+                    className={`absolute right-3 top-1.5 flex size-4 items-center justify-center rounded-full font-mono text-[9px] font-bold ${
+                      active
+                        ? "bg-primary-foreground text-primary"
+                        : "bg-primary text-primary-foreground"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

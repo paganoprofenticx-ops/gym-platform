@@ -73,9 +73,14 @@ export async function saveTrainerAction(input: SaveTrainerInput): Promise<Action
   }
 }
 
+const VALID_STATUSES: readonly EntityStatus[] = ["active", "inactive", "suspended"];
+
 export async function setTrainerStatusAction(id: string, status: EntityStatus): Promise<ActionResult> {
   try {
     const context = await requireActionPermission("trainers:write");
+    if (!VALID_STATUSES.includes(status)) {
+      throw new AppError("VALIDATION_ERROR", "Estado inválido");
+    }
     const trainerId = uuidSchema.parse(id);
     const supabase = await createClient();
     const { error } = await supabase

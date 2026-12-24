@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createMiddlewareClient } from "@/lib/supabase/middleware";
+import { buildContentSecurityPolicy, sanitizeRedirectPath } from "@/lib/security";
 
 const PUBLIC_PATHS = [
   "/login",
   "/forgot-password",
   "/reset-password",
+  "/api/auth/callback",
   "/auth/callback",
   "/api/webhooks",
   "/api/push",
@@ -12,19 +14,43 @@ const PUBLIC_PATHS = [
   "/sw.js",
 ];
 
-function redirectWithCookies(
-  target: URL,
-  source: NextResponse,
-): NextResponse {
-  const response = NextResponse.redirect(target);
-  for (const cookie of source.cookies.getAll()) {
-    response.cookies.set(cookie);
+function resolveSupabaseOrigin(): string | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
   }
-  return response;
+}
+
+function copySecurityAndCookies(target: NextResponse, source: NextResponse, csp: string): NextResponse {
+  for (const cookie of source.cookies.getAll()) {
+    target.cookies.set(cookie);
+  }
+  target.headers.set("Content-Security-Policy", csp);
+  target.headers.set("Cache-Control", "private, no-store");
+  return target;
 }
 
 export async function proxy(request: NextRequest) {
-  const response = NextResponse.next({ request });
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const isDev = process.env.NODE_ENV === "development";
+  const csp = buildContentSecurityPolicy({
+    nonce,
+    isDev,
+    supabaseOrigin: resolveSupabaseOrigin(),
+  });
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  response.headers.set("Content-Security-Policy", csp);
+
   const supabase = createMiddlewareClient(request, response);
 
   // getUser() valida y refresca el token con Supabase en cada navegación.
@@ -44,24 +70,23 @@ export async function proxy(request: NextRequest) {
     if (!vary || !/\bcookie\b/i.test(vary)) {
       response.headers.append("Vary", "Cookie");
     }
+    response.headers.set("X-Kinetic-Private", "1");
   }
 
   if (!isPublic && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";
-    loginUrl.searchParams.set("next", pathname);
-    return redirectWithCookies(loginUrl, response);
+    const safeNext = sanitizeRedirectPath(pathname, "/");
+    if (safeNext !== "/") loginUrl.searchParams.set("next", safeNext);
+    return copySecurityAndCookies(NextResponse.redirect(loginUrl), response, csp);
   }
 
-  if (
-    user &&
-    (pathname === "/login" || pathname === "/forgot-password")
-  ) {
+  if (user && (pathname === "/login" || pathname === "/forgot-password")) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/";
     homeUrl.search = "";
-    return redirectWithCookies(homeUrl, response);
+    return copySecurityAndCookies(NextResponse.redirect(homeUrl), response, csp);
   }
 
   return response;

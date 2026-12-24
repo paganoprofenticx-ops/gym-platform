@@ -29,7 +29,7 @@ export default async function StudentsPage({
   const page = parsePositiveInt(params.page, 1);
   const supabase = await createClient();
 
-  let query = supabase.from("students").select("*", { count: "exact" });
+  let query = supabase.from("students").select("*", { count: "exact" }).eq("gym_id", context.gymId);
   const clean = sanitizeOrValue(q);
   if (clean) {
     query = query.or(`first_name.ilike.%${clean}%,last_name.ilike.%${clean}%,dni.ilike.%${clean}%`);
@@ -42,10 +42,15 @@ export default async function StudentsPage({
         .order("last_name", { ascending: true })
         .order("first_name", { ascending: true })
         .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1),
-      supabase.from("trainers").select("id, first_name, last_name").order("last_name"),
+      supabase
+        .from("trainers")
+        .select("id, first_name, last_name")
+        .eq("gym_id", context.gymId)
+        .order("last_name"),
       supabase
         .from("gym_members")
         .select("user_id, profiles(full_name, email)")
+        .eq("gym_id", context.gymId)
         .eq("role", "student")
         .eq("status", "active"),
     ]);

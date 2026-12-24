@@ -6,6 +6,8 @@ import {
   getVapidSubject,
   isPushConfigured,
 } from "@/lib/push/config";
+import { isAllowedPushEndpoint, sanitizeRedirectPath } from "@/lib/security";
+import { PUSH_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
 
 export type PushMessage = {
   gymId: string;
@@ -43,22 +45,31 @@ export async function sendPushToUser(
   const payload = JSON.stringify({
     title: message.title,
     body: message.body ?? "",
-    url: message.url ?? "/mi",
+    url: sanitizeRedirectPath(message.url, "/mi"),
     tag: message.tag ?? "kinetic",
   });
 
   let sent = 0;
   let removed = 0;
-  await Promise.all(
+  await Promise.allSettled(
     subscriptions.map(async (subscription) => {
+      if (!isAllowedPushEndpoint(subscription.endpoint)) {
+        await admin.from("push_subscriptions").delete().eq("id", subscription.id);
+        removed += 1;
+        return;
+      }
       try {
-        await sendNotification(
-          {
-            endpoint: subscription.endpoint,
-            keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-          },
-          payload,
-          { TTL: 86_400 },
+        await withTimeout(
+          sendNotification(
+            {
+              endpoint: subscription.endpoint,
+              keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+            },
+            payload,
+            { TTL: 86_400, timeout: PUSH_TIMEOUT_MS },
+          ),
+          PUSH_TIMEOUT_MS + 1_000,
+          "El servidor push no respondió a tiempo",
         );
         sent += 1;
       } catch (error) {
@@ -68,7 +79,11 @@ export async function sendPushToUser(
           removed += 1;
           return;
         }
-        console.error("Web Push delivery failed", { status, code: (error as { code?: string }).code });
+        console.error("Web Push delivery failed", {
+          status,
+          code: (error as { code?: string }).code,
+          reason: error instanceof Error ? error.message : "unknown",
+        });
       }
     }),
   );

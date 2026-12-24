@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/empty-state";
 import { requirePermission } from "@/lib/auth/guards";
+import { auditActionLabel, auditEntityLabel } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
 import { parsePositiveInt } from "@/lib/supabase/query";
 import { formatDateTime } from "@/lib/utils";
@@ -32,7 +33,7 @@ export default async function AuditPage({
 }: {
   searchParams: Promise<{ action?: string; entity?: string; page?: string }>;
 }) {
-  await requirePermission("audit:read");
+  const context = await requirePermission("audit:read");
   const params = await searchParams;
   const action = ACTIONS.includes(params.action as AuditAction) ? (params.action as AuditAction) : "";
   const entity = (params.entity ?? "").trim().slice(0, 60);
@@ -43,7 +44,8 @@ export default async function AuditPage({
     .from("audit_logs")
     .select("id, action, entity_type, entity_id, actor_user_id, before_data, after_data, created_at", {
       count: "exact",
-    });
+    })
+    .eq("gym_id", context.gymId);
   if (action) query = query.eq("action", action);
   if (entity) query = query.ilike("entity_type", `%${entity.replace(/[%*,"'()\\]/g, "")}%`);
 
@@ -133,9 +135,12 @@ export default async function AuditPage({
                     {formatDateTime(log.created_at)}
                   </td>
                   <td className="px-4 py-3">
-                    <Badge variant="outline">{log.action}</Badge>
+                    <Badge variant="outline">{auditActionLabel(log.action)}</Badge>
                   </td>
-                  <td className="px-4 py-3 font-medium">{log.entity_type}</td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium">{auditEntityLabel(log.entity_type)}</p>
+                    <p className="font-mono text-[10px] text-muted-foreground">{log.entity_type}</p>
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {log.actor_user_id ? (actorNames.get(log.actor_user_id) ?? "Usuario") : "Sistema"}
                   </td>

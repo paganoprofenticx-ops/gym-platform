@@ -9,10 +9,16 @@ export default async function TrainersPage() {
   const context = await requireRole("admin", "trainer");
   const supabase = await createClient();
   const [{ data: trainers }, { data: members }] = await Promise.all([
-    supabase.from("trainers").select("*").order("last_name").order("first_name"),
+    supabase
+      .from("trainers")
+      .select("*")
+      .eq("gym_id", context.gymId)
+      .order("last_name")
+      .order("first_name"),
     supabase
       .from("gym_members")
       .select("user_id, profiles(full_name, email)")
+      .eq("gym_id", context.gymId)
       .eq("role", "trainer")
       .eq("status", "active"),
   ]);

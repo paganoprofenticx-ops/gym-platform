@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AppError } from "@/lib/errors";
+import { isAllowedMercadoPagoUrl } from "@/lib/security";
+import { fetchWithTimeout, PAYMENT_TIMEOUT_MS } from "@/lib/timeout";
 
 const API_BASE = "https://api.mercadopago.com";
 /** Tolerancia máxima para el timestamp de la firma (replay protection). */
@@ -79,40 +81,45 @@ export async function createCheckoutPreference(params: {
   externalReference: string;
 }): Promise<CheckoutPreference> {
   const { accessToken, appUrl } = getConfig();
-  const response = await fetch(`${API_BASE}/checkout/preferences`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      "X-Idempotency-Key": `pref-${params.externalReference}`,
-    },
-    body: JSON.stringify({
-      items: [
-        {
-          title: `Membresía ${params.planName}`,
-          quantity: 1,
-          unit_price: params.amount,
-          currency_id: "ARS",
-        },
-      ],
-      external_reference: params.externalReference,
-      binary_mode: true,
-      back_urls: {
-        success: `${appUrl}/mi?pago=exito`,
-        pending: `${appUrl}/mi?pago=pendiente`,
-        failure: `${appUrl}/mi?pago=rechazado`,
+  const response = await fetchWithTimeout(
+    `${API_BASE}/checkout/preferences`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": `pref-${params.externalReference}`,
       },
-      auto_return: "approved",
-      notification_url: `${appUrl}/api/webhooks/mercadopago`,
-    }),
-    cache: "no-store",
-  });
+      body: JSON.stringify({
+        items: [
+          {
+            title: `Membresía ${params.planName}`,
+            quantity: 1,
+            unit_price: params.amount,
+            currency_id: "ARS",
+          },
+        ],
+        external_reference: params.externalReference,
+        binary_mode: true,
+        back_urls: {
+          success: `${appUrl}/mi?pago=exito`,
+          pending: `${appUrl}/mi?pago=pendiente`,
+          failure: `${appUrl}/mi?pago=rechazado`,
+        },
+        auto_return: "approved",
+        notification_url: `${appUrl}/api/webhooks/mercadopago`,
+      }),
+      cache: "no-store",
+    },
+    PAYMENT_TIMEOUT_MS,
+    "Mercado Pago tardó demasiado en responder. Intentá nuevamente en unos instantes.",
+  );
 
   if (!response.ok) {
     throw new AppError("UNKNOWN", "No se pudo iniciar el cobro en Mercado Pago");
   }
   const data = (await response.json()) as { id?: string; init_point?: string };
-  if (!data.id || !data.init_point) {
+  if (!data.id || !data.init_point || !isAllowedMercadoPagoUrl(data.init_point)) {
     throw new AppError("UNKNOWN", "Mercado Pago no devolvió un enlace de pago válido");
   }
   return { id: data.id, init_point: data.init_point };
@@ -129,10 +136,15 @@ export type MercadoPagoPayment = {
 /** Consulta el pago a la API de Mercado Pago; el webhook por sí solo no es fuente de verdad. */
 export async function getMercadoPagoPayment(paymentId: string): Promise<MercadoPagoPayment> {
   const { accessToken } = getConfig();
-  const response = await fetch(`${API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    cache: "no-store",
-  });
+  const response = await fetchWithTimeout(
+    `${API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    },
+    PAYMENT_TIMEOUT_MS,
+    "Mercado Pago tardó demasiado al verificar el pago.",
+  );
   if (!response.ok) {
     throw new AppError("UNKNOWN", "No se pudo verificar el pago en Mercado Pago");
   }

@@ -345,6 +345,19 @@ type WebhookEventRow = {
   processed_at: string;
 };
 
+type AttendanceLogRow = {
+  id: string;
+  gym_id: string;
+  student_id: string;
+  scanned_by: string | null;
+  method: "qr" | "manual";
+  status: "granted" | "warning";
+  membership_status: string | null;
+  checked_in_at: string;
+  notes: string | null;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -371,6 +384,7 @@ export type Database = {
       sync_conflicts: TableDef<SyncConflictRow, Omit<SyncConflictRow, "id" | "created_at" | "resolved_at" | "resolution">>;
       audit_logs: TableDef<AuditLogRow>;
       webhook_events: TableDef<WebhookEventRow>;
+      attendance_logs: TableDef<AttendanceLogRow>;
     };
     Views: Record<string, never>;
     Functions: {

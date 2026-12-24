@@ -7,8 +7,12 @@ import {
   isMercadoPagoConfigured,
   verifyWebhookSignature,
 } from "@/lib/mercadopago";
+import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
+
+const MAX_WEBHOOK_BYTES = 32_768;
+const NUMERIC_RESOURCE_ID = /^\d{1,32}$/;
 
 type WebhookNotification = {
   type?: string;
@@ -25,9 +29,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Mercado Pago no está configurado" }, { status: 503 });
   }
 
+  const clientIp = getClientIpFromHeaders(request.headers);
+  const rate = checkRateLimit({
+    key: `webhook:mp:${clientIp}`,
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Demasiadas solicitudes" },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > MAX_WEBHOOK_BYTES) {
+    return NextResponse.json({ error: "Payload demasiado grande" }, { status: 413 });
+  }
+
   let body: WebhookNotification;
   try {
-    body = (await request.json()) as WebhookNotification;
+    body = JSON.parse(rawBody) as WebhookNotification;
   } catch {
     return NextResponse.json({ error: "Payload inválido" }, { status: 400 });
   }
@@ -53,6 +75,9 @@ export async function POST(request: NextRequest) {
   if (body.type !== "payment" || !resourceId) {
     return NextResponse.json({ ok: true, ignored: true });
   }
+  if (!NUMERIC_RESOURCE_ID.test(resourceId)) {
+    return NextResponse.json({ error: "Identificador de recurso inválido" }, { status: 400 });
+  }
 
   const admin = createAdminClient();
   const eventId = `${body.action ?? "payment"}:${resourceId}:${xRequestId ?? ""}`;
@@ -72,8 +97,16 @@ export async function POST(request: NextRequest) {
   let mpPayment;
   try {
     mpPayment = await getMercadoPagoPayment(resourceId);
-  } catch {
-    return NextResponse.json({ error: "No se pudo verificar el pago" }, { status: 502 });
+  } catch (error) {
+    const isTimeout =
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: string }).code === "TIMEOUT";
+    return NextResponse.json(
+      { error: isTimeout ? "Tiempo de espera agotado al verificar el pago" : "No se pudo verificar el pago" },
+      { status: isTimeout ? 504 : 502 },
+    );
   }
   if (mpPayment.status !== "approved" || !mpPayment.external_reference) {
     return NextResponse.json({ ok: true, ignored: "not_approved" });

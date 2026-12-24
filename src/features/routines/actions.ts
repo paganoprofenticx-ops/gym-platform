@@ -252,6 +252,8 @@ export async function publishRoutineAction(id: string): Promise<ActionResult> {
           body: routine.name,
           url: "/mi",
           tag: routine.version > 1 ? "routine_updated" : "routine_assigned",
+        }).catch((err) => {
+          console.error("[routines] Push no entregado", err instanceof Error ? err.message : err);
         });
       }
     }
