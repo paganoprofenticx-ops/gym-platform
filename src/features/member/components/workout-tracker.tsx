@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Dumbbell, Loader2, Play, Plus, Square, Trash2, WifiOff } from "lucide-react";
+import { Check, Dumbbell, Loader2, Play, Plus, Square, Trash2, Video, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormField } from "@/components/shared/form-field";
+import { ExerciseMediaDialog } from "@/features/member/components/exercise-media-dialog";
 import { useOnline } from "@/lib/offline/online";
 import { queueWorkout, removePendingWorkout } from "@/lib/offline/db";
 import type { OfflineExercise, OfflineSet, OfflineWorkout } from "@/lib/validation/member";
@@ -69,6 +70,7 @@ export function WorkoutTracker({
   const [session, setSession] = useState<OfflineWorkout | null>(null);
   const [freeExerciseId, setFreeExerciseId] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [mediaExerciseId, setMediaExerciseId] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
 
   // Cada cambio del entrenamiento activo se persiste en IndexedDB antes de tocar la red.
@@ -90,6 +92,11 @@ export function WorkoutTracker({
     () => new Map(exercises.map((item) => [item.id, item.name])),
     [exercises],
   );
+  const exerciseMedia = useMemo(
+    () => new Map(exercises.map((item) => [item.id, item])),
+    [exercises],
+  );
+  const selectedMedia = mediaExerciseId ? exerciseMedia.get(mediaExerciseId) : null;
 
   const startSession = useCallback(() => {
     const now = new Date().toISOString();
@@ -378,10 +385,20 @@ export function WorkoutTracker({
 
           {session.exercises.map((exercise) => (
             <Card key={exercise.position}>
-              <CardHeader className="pb-2">
+              <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
                 <CardTitle className="text-sm">
                   {exerciseNames.get(exercise.exercise_id) ?? "Ejercicio"}
                 </CardTitle>
+                {exerciseMedia.get(exercise.exercise_id)?.media_path ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setMediaExerciseId(exercise.exercise_id)}
+                  >
+                    <Video />
+                    Ver demo
+                  </Button>
+                ) : null}
               </CardHeader>
               <CardContent className="space-y-2">
                 <div className="grid grid-cols-[28px_1fr_1fr_58px_36px] items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -502,6 +519,15 @@ export function WorkoutTracker({
           </Card>
         </div>
       )}
+
+      <ExerciseMediaDialog
+        title={selectedMedia?.name ?? "Demostración"}
+        mediaPath={selectedMedia?.media_path ?? null}
+        mediaType={selectedMedia?.media_type ?? null}
+        onOpenChange={(open) => {
+          if (!open) setMediaExerciseId(null);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmDiscard}

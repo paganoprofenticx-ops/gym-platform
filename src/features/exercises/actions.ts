@@ -2,9 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireActionPermission } from "@/lib/auth/guards";
+import { getAuthContext, requireActionPermission } from "@/lib/auth/guards";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
-import { exerciseSchemaStrict, exerciseCategorySchema } from "@/lib/validation/gym";
+import {
+  exerciseSchemaStrict,
+  exerciseCategorySchema,
+  isValidExerciseMediaPath,
+} from "@/lib/validation/gym";
 import { uuidSchema } from "@/lib/validation/common";
 import type { ExerciseInput, ExerciseCategoryInput } from "@/lib/validation/gym";
 
@@ -88,6 +92,9 @@ export async function saveExerciseAction(
   try {
     const context = await requireActionPermission("exercises:write");
     const parsed = exerciseSchemaStrict.parse(input);
+    if (parsed.media_path && !isValidExerciseMediaPath(context.gymId, parsed.media_path)) {
+      throw new AppError("VALIDATION_ERROR", "La ruta de media no pertenece a este gimnasio");
+    }
     const supabase = await createClient();
 
     if (parsed.category_id) {
@@ -138,6 +145,28 @@ export async function saveExerciseAction(
     if (error) throw error;
     revalidatePath("/ejercicios");
     return success({ id: data.id });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Devuelve una URL firmada temporal para ver media privada del gimnasio activo. */
+export async function getExerciseMediaUrlAction(
+  mediaPath: string,
+): Promise<ActionResult<{ url: string }>> {
+  try {
+    const context = await getAuthContext();
+    if (!context) throw new AppError("UNAUTHORIZED", "Iniciá sesión para ver este archivo");
+    if (!isValidExerciseMediaPath(context.gymId, mediaPath)) {
+      throw new AppError("FORBIDDEN", "El archivo no pertenece a este gimnasio");
+    }
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .storage
+      .from("exercise-media")
+      .createSignedUrl(mediaPath, 3600);
+    if (error) throw error;
+    return success({ url: data.signedUrl });
   } catch (error) {
     return failure(error);
   }

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormField } from "@/components/shared/form-field";
+import { ExerciseMediaUpload } from "@/features/exercises/components/exercise-media-upload";
 import { saveExerciseAction } from "@/features/exercises/actions";
 import { exerciseSchemaStrict } from "@/lib/validation/gym";
 import type { DifficultyLevel, ExerciseType, MediaType } from "@/types/database";
@@ -60,11 +61,13 @@ export function ExerciseForm({
   onOpenChange,
   exercise,
   categories,
+  gymId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   exercise?: ExerciseFormValues & { id: string };
   categories: CategoryOption[];
+  gymId: string;
 }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -83,6 +86,7 @@ export function ExerciseForm({
   const categoryId = useWatch({ control, name: "category_id" });
   const exerciseType = useWatch({ control, name: "exercise_type" });
   const difficulty = useWatch({ control, name: "difficulty" });
+  const mediaPath = useWatch({ control, name: "media_path" });
   const mediaType = useWatch({ control, name: "media_type" });
   const isActive = useWatch({ control, name: "is_active" });
 
@@ -131,7 +135,7 @@ export function ExerciseForm({
             <FormField label="Nombre" htmlFor="exercise_name" error={errors.name?.message}>
               <Input id="exercise_name" {...register("name")} />
             </FormField>
-            <FormField label="CategorÃ­a" htmlFor="category_id" error={errors.category_id?.message}>
+            <FormField label="Categoría" htmlFor="category_id" error={errors.category_id?.message}>
               <Select
                 value={categoryId || NONE}
                 onValueChange={(value) => setValue("category_id", value === NONE ? "" : value)}
@@ -150,7 +154,7 @@ export function ExerciseForm({
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="MÃºsculo principal" htmlFor="primary_muscle" error={errors.primary_muscle?.message}>
+            <FormField label="Músculo principal" htmlFor="primary_muscle" error={errors.primary_muscle?.message}>
               <Input id="primary_muscle" placeholder="Pecho, Espalda, CuÃ¡driceps..." {...register("primary_muscle")} />
             </FormField>
             <FormField label="MÃºsculos secundarios" htmlFor="secondary_muscles" hint="Separados por comas">
@@ -187,22 +191,6 @@ export function ExerciseForm({
             <FormField label="Equipamiento" htmlFor="equipment" hint="Separado por comas">
               <Input id="equipment" placeholder="Barra, Mancuernas, Polea" {...register("equipment_text")} />
             </FormField>
-            <FormField label="Ruta de media" htmlFor="media_path" error={errors.media_path?.message}>
-              <Input id="media_path" placeholder="{gym_id}/exercises/..." {...register("media_path")} />
-            </FormField>
-            <FormField label="Tipo de media" htmlFor="media_type" error={errors.media_type?.message}>
-              <Select
-                value={mediaType || NONE}
-                onValueChange={(value) => setValue("media_type", value === NONE ? "" : (value as MediaType))}
-              >
-                <SelectTrigger id="media_type"><SelectValue placeholder="Ninguno" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Ninguno</SelectItem>
-                  <SelectItem value="image">Imagen</SelectItem>
-                  <SelectItem value="video">Video</SelectItem>
-                </SelectContent>
-              </Select>
-            </FormField>
             <FormField label="Activo" htmlFor="is_active">
               <Select
                 value={isActive ? "yes" : "no"}
@@ -210,14 +198,32 @@ export function ExerciseForm({
               >
                 <SelectTrigger id="is_active"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="yes">SÃ­</SelectItem>
+                  <SelectItem value="yes">Sí</SelectItem>
                   <SelectItem value="no">No</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
           </div>
 
-          <FormField label="DescripciÃ³n" htmlFor="description" error={errors.description?.message}>
+          <input type="hidden" {...register("media_path")} />
+          <input type="hidden" {...register("media_type")} />
+          <ExerciseMediaUpload
+            gymId={gymId}
+            mediaPath={mediaPath ?? ""}
+            mediaType={mediaType ?? ""}
+            onMediaChange={(value) => {
+              setValue("media_path", value?.media_path ?? "", { shouldValidate: true });
+              setValue("media_type", value?.media_type ?? "", { shouldValidate: true });
+            }}
+          />
+          {errors.media_path?.message ? (
+            <p className="text-sm text-destructive">{errors.media_path.message}</p>
+          ) : null}
+          {errors.media_type?.message ? (
+            <p className="text-sm text-destructive">{errors.media_type.message}</p>
+          ) : null}
+
+          <FormField label="Descripción" htmlFor="description" error={errors.description?.message}>
             <textarea
               id="description"
               rows={2}
@@ -225,7 +231,7 @@ export function ExerciseForm({
               {...register("description")}
             />
           </FormField>
-          <FormField label="Claves tÃ©cnicas" htmlFor="technical_cues" error={errors.technical_cues?.message}>
+          <FormField label="Claves técnicas" htmlFor="technical_cues" error={errors.technical_cues?.message}>
             <textarea
               id="technical_cues"
               rows={2}

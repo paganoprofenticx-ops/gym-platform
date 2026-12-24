@@ -11,7 +11,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
 | 3. Panel administrativo + super_admin | ✅ Implementada y verificada contra Supabase remoto |
 | 4. Aplicación del alumno (offline-first) | ✅ Implementada y verificada contra Supabase remoto |
 | 5. Membresías y pagos | ✅ Implementada y verificada contra Supabase remoto |
-| 6. PWA y offline | ⏳ Pendiente |
+| 6. PWA y offline | ✅ Implementada y verificada contra Supabase remoto |
 | 7. QA y optimización | ⏳ Pendiente |
 
 ## Requisitos
@@ -107,6 +107,14 @@ La confirmación pasa siempre por el RPC atómico e idempotente `apply_confirmed
 
 **Mercado Pago (Checkout Pro real, sin simulación):** si están configurados `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET`, el alumno puede comprar/renovar desde `/mi`. `startCheckoutAction` crea un pago `pending` con `external_reference` única y una preferencia con `binary_mode: true`. El webhook `/api/webhooks/mercadopago` valida `x-signature` (HMAC-SHA256 sobre `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, con tolerancia de 10 min), deduplica eventos en `webhook_events`, consulta `GET /v1/payments/{id}` y solo confirma pagos `approved` con referencia, importe y moneda coincidentes. Sin credenciales, los botones online no se muestran y el endpoint responde `503`. Ver [docs/external-integrations.md](docs/external-integrations.md).
 
+## PWA, notificaciones push y media de ejercicios (Etapa 6)
+
+`src/app/manifest.ts`, `public/sw.js`, `public/offline.html`, `public/icons/*.png` (192/512/maskable 512, `apple-touch-icon` 180 y splash 1170×2532, generados por `npm run icons:generate`) y `src/components/shared/pwa-provider.tsx` convierten KINETIC en una PWA instalable. El Service Worker precarga el shell, sirve `_next/static` e íconos con cache-first, navegaciones con network-first y fallback a `/offline.html`; solo guarda HTML privado marcado con `X-Kinetic-Private: 1` (y `Vary: Cookie` en respuestas de proxy), y descarta esa caché al cerrar sesión o abrir `/login` para evitar fugas entre usuarios. Nunca cachea `/api/`.
+
+**Web Push real (VAPID):** `npm run vapid:generate` crea el par de claves en `.env.local`. Con `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` configurados, el alumno activa/desactiva avisos desde **Avisos** en `/mi` (`/api/push/subscribe` y `/api/push/unsubscribe`, validados con Zod y protegidos por RLS), y `publishRoutineAction` / `refreshMembershipStatusesAction` entregan notificaciones reales vía `web-push`, limpiando suscripciones caídas (404/410). Sin credenciales VAPID el botón no se muestra y no se simulan envíos. iOS requiere la PWA instalada (16.4+).
+
+**Media de ejercicios:** el formulario de `/ejercicios` sube imágenes/videos (JPG, PNG, WebP, MP4, WebM; máx. 20 MB) al bucket privado `exercise-media` bajo `{gym_id}/exercises/{uuid}.{ext}`, con RLS de solo admin para escribir y del mismo gimnasio para leer. `saveExerciseAction` valida que `media_path` pertenezca al gimnasio activo y `getExerciseMediaUrlAction` entrega URLs firmadas temporales (1 h); el alumno puede ver la demostración desde **Entrenar** en `/mi` (**Ver demo**).
+
 ## Comandos de verificación
 
 ```bash
@@ -121,10 +129,11 @@ node scripts/smoke-super-admin.mjs  # Smoke real del rol super_admin (datos efí
 node scripts/smoke-gym-owner.mjs   # Smoke end-to-end del alta del dueño/admin de un gym (requiere dev server)
 node scripts/smoke-stage4.mjs      # Smoke real de /mi + sync offline idempotente (requiere dev server)
 node scripts/smoke-stage5.mjs      # Smoke real de planes, pagos, membresías y webhook (requiere dev server)
+node scripts/smoke-stage6.mjs      # Smoke real de PWA, push/RLS y media firmada (requiere dev server)
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (37 tests), `build` y `db:verify` ejecutados sin errores.
-Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs`, **15/15** en `smoke-stage4.mjs` y **27/27** en `smoke-stage5.mjs`.
+Estado actual: `typecheck`, `lint`, `test` (40 tests), `build` y `db:verify` ejecutados sin errores.
+Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs`, **15/15** en `smoke-stage4.mjs`, **27/27** en `smoke-stage5.mjs` y **23/23** en `smoke-stage6.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
 ## Estructura
@@ -154,3 +163,4 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - Auditoría append-only de operaciones sensibles mediante triggers (`prevent_audit_mutation` bloquea modificaciones de usuarios; solo el borrado en cascada de un tenant por `service_role` está permitido).
 - Protección del último administrador activo en servidor y en PostgreSQL (`prevent_last_admin_removal`).
 - Sin pagos ni cobros simulados: `payments.status = 'confirmed'` exige confirmación manual de un admin o webhook de Mercado Pago con firma HMAC verificada y pago consultado a la API oficial (`x-signature`, `webhook_events` para idempotencia).
+- Sin notificaciones push simuladas: el envío requiere claves VAPID reales y `web-push` contra endpoints de suscripción registrados por el propio usuario; `VAPID_PRIVATE_KEY` nunca sale del servidor.

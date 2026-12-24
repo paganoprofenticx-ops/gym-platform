@@ -212,7 +212,11 @@ export function MemberSpace({
       ) : null}
 
       {tab === "notifications" ? (
-        <NotificationsPanel notifications={data.notifications} />
+        <NotificationsPanel
+          notifications={data.notifications}
+          pushPublicKey={data.pushPublicKey}
+          pushEnabled={data.pushEnabled}
+        />
       ) : null}
 
       {tab === "train" && !data.routine && data.exercises.length === 0 ? (

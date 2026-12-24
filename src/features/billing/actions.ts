@@ -7,6 +7,9 @@ import { requireActionPermission, requireRole } from "@/lib/auth/guards";
 import { logSystemAudit } from "@/lib/audit";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { isMercadoPagoConfigured, createCheckoutPreference } from "@/lib/mercadopago";
+import { isPushConfigured } from "@/lib/push/config";
+import { sendPushToUser } from "@/lib/push/deliver";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { uuidSchema } from "@/lib/validation/common";
 import {
   checkoutSchema,
@@ -152,8 +155,29 @@ export async function refreshMembershipStatusesAction(): Promise<ActionResult<un
   try {
     const context = await requireActionPermission("memberships:manage");
     const supabase = await createClient();
+    const since = new Date(Date.now() - 2000).toISOString();
     const { error } = await supabase.rpc("refresh_membership_statuses");
     if (error) throw error;
+
+    if (isPushConfigured()) {
+      const { data: newNotifications } = await createAdminClient()
+        .from("notifications")
+        .select("gym_id, user_id, type, title, body")
+        .eq("gym_id", context.gymId)
+        .in("type", ["membership_expired", "membership_expiring"])
+        .gte("created_at", since);
+      for (const notification of newNotifications ?? []) {
+        await sendPushToUser({
+          gymId: notification.gym_id,
+          userId: notification.user_id,
+          title: notification.title,
+          body: notification.body,
+          url: "/mi",
+          tag: notification.type,
+        });
+      }
+    }
+
     await logSystemAudit({
       gymId: context.gymId,
       actorUserId: context.userId,

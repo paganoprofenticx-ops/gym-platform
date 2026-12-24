@@ -8,13 +8,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { markNotificationReadAction } from "@/features/member/actions";
+import { PushToggle } from "@/features/member/components/push-toggle";
 import type { MemberHomeData } from "@/features/member/queries";
 import { formatDateTime } from "@/lib/utils";
 
 export function NotificationsPanel({
   notifications,
+  pushPublicKey,
+  pushEnabled,
 }: {
   notifications: MemberHomeData["notifications"];
+  pushPublicKey: string | null;
+  pushEnabled: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -40,6 +45,8 @@ export function NotificationsPanel({
         </h2>
         {unread > 0 ? <Badge>{unread} sin leer</Badge> : null}
       </div>
+
+      <PushToggle vapidPublicKey={pushPublicKey} initialEnabled={pushEnabled} />
 
       {notifications.length === 0 ? (
         <EmptyState

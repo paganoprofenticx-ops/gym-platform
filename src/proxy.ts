@@ -7,6 +7,9 @@ const PUBLIC_PATHS = [
   "/reset-password",
   "/auth/callback",
   "/api/webhooks",
+  "/api/push",
+  "/offline.html",
+  "/sw.js",
 ];
 
 function redirectWithCookies(
@@ -34,6 +37,15 @@ export async function proxy(request: NextRequest) {
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 
+  // Las páginas privadas varían por sesión; el Service Worker solo las guarda
+  // en caché offline cuando este header está presente (evita fuga entre usuarios).
+  if (!isPublic) {
+    const vary = response.headers.get("vary");
+    if (!vary || !/\bcookie\b/i.test(vary)) {
+      response.headers.append("Vary", "Cookie");
+    }
+  }
+
   if (!isPublic && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
@@ -57,6 +69,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|offline.html|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest|html)$).*)",
   ],
 };

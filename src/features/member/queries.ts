@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/guards";
 import { isMercadoPagoConfigured } from "@/lib/mercadopago";
+import { getVapidPublicKey, isPushConfigured } from "@/lib/push/config";
 import type {
   EntityStatus,
   ExecutionType,
+  MediaType,
   MembershipStatus,
   NotificationType,
   WorkoutStatus,
@@ -21,6 +23,8 @@ export type MemberRoutineExercise = {
   exercise_id: string;
   exercise_name: string;
   primary_muscle: string | null;
+  media_path: string | null;
+  media_type: MediaType | null;
 };
 
 export type MemberRoutineDay = {
@@ -46,7 +50,13 @@ export type MemberHomeData = {
     end_date: string | null;
     days: MemberRoutineDay[];
   } | null;
-  exercises: { id: string; name: string; primary_muscle: string | null }[];
+  exercises: {
+    id: string;
+    name: string;
+    primary_muscle: string | null;
+    media_path: string | null;
+    media_type: MediaType | null;
+  }[];
   membership: {
     id: string;
     plan_name: string;
@@ -71,6 +81,8 @@ export type MemberHomeData = {
     method: string;
   }[];
   mercadopagoConfigured: boolean;
+  pushPublicKey: string | null;
+  pushEnabled: boolean;
   sessions: {
     id: string;
     status: WorkoutStatus;
@@ -116,6 +128,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     { data: sessionRows },
     { data: measurementRows },
     { data: notificationRows },
+    { data: pushRows },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -131,7 +144,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .maybeSingle(),
     supabase
       .from("exercises")
-      .select("id, name, primary_muscle")
+      .select("id, name, primary_muscle, media_path, media_type")
       .eq("is_active", true)
       .order("name")
       .limit(200),
@@ -168,12 +181,15 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .select("id, type, title, body, read_at, created_at")
       .order("created_at", { ascending: false })
       .limit(25),
+    supabase.from("push_subscriptions").select("id").limit(1),
   ]);
 
   const exercises = (exerciseRows ?? []).map((row) => ({
     id: row.id,
     name: row.name,
     primary_muscle: row.primary_muscle,
+    media_path: row.media_path,
+    media_type: row.media_type,
   }));
   const exerciseNames = new Map(exercises.map((item) => [item.id, item]));
 
@@ -206,7 +222,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     if (missingIds.length) {
       const { data: extraExercises } = await supabase
         .from("exercises")
-        .select("id, name, primary_muscle")
+        .select("id, name, primary_muscle, media_path, media_type")
         .in("id", missingIds);
       for (const extra of extraExercises ?? []) {
         exerciseNames.set(extra.id, extra);
@@ -229,6 +245,8 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
         exercise_id: row.exercise_id,
         exercise_name: exercise?.name ?? "Ejercicio",
         primary_muscle: exercise?.primary_muscle ?? null,
+        media_path: exercise?.media_path ?? null,
+        media_type: exercise?.media_type ?? null,
       });
       exercisesByDay.set(row.routine_day_id, list);
     }
@@ -330,6 +348,8 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       method: payment.method,
     })),
     mercadopagoConfigured: isMercadoPagoConfigured(),
+    pushPublicKey: isPushConfigured() ? getVapidPublicKey() : null,
+    pushEnabled: (pushRows?.length ?? 0) > 0,
     sessions: sessions.map((session) => {
       const ids = weBySession.get(session.id) ?? [];
       const sets = ids.flatMap((id) => setsByWe.get(id) ?? []);

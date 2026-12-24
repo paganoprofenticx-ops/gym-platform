@@ -65,6 +65,25 @@ export const exerciseSchemaStrict = exerciseSchema.refine(
 
 export type ExerciseInput = z.infer<typeof exerciseSchema>;
 
+/** La ruta de media debe pertenecer al bucket privado del gimnasio activo. */
+export function isValidExerciseMediaPath(gymId: string, path: string): boolean {
+  const prefix = `${gymId}/exercises/`;
+  if (!path.startsWith(prefix)) return false;
+  const filename = path.slice(prefix.length);
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(filename) && !filename.includes("..");
+}
+
+export const EXERCISE_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
+export const EXERCISE_MEDIA_MIME_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+} as const;
+
+export type ExerciseMediaMime = keyof typeof EXERCISE_MEDIA_MIME_TYPES;
+
 export const routineExerciseSchema = z.object({
   id: z.string().optional(),
   exercise_id: uuidSchema,

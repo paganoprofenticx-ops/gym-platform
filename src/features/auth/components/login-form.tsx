@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -14,9 +14,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { FormField } from "@/components/shared/form-field";
 import { signInAction } from "@/features/auth/actions";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth";
+import { clearPrivatePageCache } from "@/lib/pwa/client";
 
 export function LoginForm() {
   const router = useRouter();
+
+  // Defensa en profundidad: al llegar a /login se descarta cualquier HTML
+  // privado cacheado en este dispositivo antes de abrir otra sesión.
+  useEffect(() => {
+    void clearPrivatePageCache();
+  }, []);
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,

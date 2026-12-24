@@ -122,7 +122,7 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 - [x] Regresión: `smoke-stage3.mjs` **27/27**, `smoke-super-admin.mjs` **9/9**, `smoke-gym-owner.mjs` **10/10**, `smoke-stage4.mjs` **15/15**.
 
 ## Pendientes del plan original (Etapas 6–7)
-- [ ] **Etapa 6 — PWA y offline:** `manifest.ts`, íconos PNG/splash, `public/sw.js`, Web Push (claves VAPID) y upload de media de ejercicios a Storage `exercise-media` (la cola offline con `idb` y la sincronización de entrenamientos ya se implementaron en Etapa 4).
+- [x] **Etapa 6 — PWA y offline:** `manifest.ts`, íconos PNG/splash, `public/sw.js`, Web Push (claves VAPID) y upload de media de ejercicios a Storage `exercise-media` (la cola offline con `idb` y la sincronización de entrenamientos ya se implementaron en Etapa 4).
 - [ ] **Etapa 7 — QA y optimización:** tests E2E, auditoría de rendimiento/seguridad y preparación de lanzamiento (HTTPS, SMTP, MFA, timezone de producción).
 
 ## Pendientes / riesgos conocidos

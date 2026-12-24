@@ -12,11 +12,20 @@ No se inventan credenciales ni se simula el funcionamiento de servicios externos
 | `SUPABASE_DB_URL` | Supabase / CLI | Migraciones y generación de tipos |
 | `NEXT_PUBLIC_APP_URL` | Dominio del despliegue | Redirects de Auth y callback |
 
-## Preparadas para etapas posteriores
+## Etapa 6 — Web Push, PWA y Storage
 
-- **Web Push (Etapa 6):** tabla `push_subscriptions` lista; requiere generar claves VAPID (`npx web-push generate-vapid-keys`) y configurar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. iOS requiere PWA instalada (16.4+). No se envían notificaciones simuladas.
-- **Mercado Pago (Etapa 5):** Checkout Pro real (`POST /checkout/preferences` con `binary_mode: true`) + webhook en `/api/webhooks/mercadopago`. Requiere `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` (solo servidor). El webhook valida `x-signature` (HMAC-SHA256 sobre `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` con tolerancia de 10 min), registra el evento en `webhook_events` para idempotencia, consulta `GET /v1/payments/{id}` y solo confirma pagos `approved` con `external_reference`, importe y moneda coincidentes. Sin credenciales los botones de pago online no se muestran y el endpoint responde `503`: nunca se simulan cobros.
-- **PWA (Etapa 6):** requiere dominio HTTPS, íconos PNG (192/512/maskable) y splash. `manifest.ts` y `public/sw.js` se incorporan en esa etapa.
+| Variable | Origen | Uso |
+|---|---|---|
+| `VAPID_PUBLIC_KEY` | `npm run vapid:generate` (`web-push`) | Clave pública expuesta al cliente para `pushManager.subscribe` |
+| `VAPID_PRIVATE_KEY` | `npm run vapid:generate` | **Solo servidor:** firma JWT VAPID en `src/lib/push/deliver.ts` |
+| `VAPID_SUBJECT` | `mailto:` o `https://` de contacto | **Solo servidor:** identificación del remitente VAPID |
+
+- **Web Push real:** sin las tres variables VAPID no se muestra el botón de activación en **Avisos** (`/mi`) y no se simulan envíos. Con credenciales, `/api/push/subscribe` y `/api/push/unsubscribe` registran/borran el endpoint del dispositivo en `push_subscriptions` (RLS: solo el propio usuario; admin solo lectura del tenant). `publishRoutineAction` y `refreshMembershipStatusesAction` entregan el push con `web-push`; respuestas 404/410 eliminan la suscripción caída. iOS 16.4+ requiere tener la PWA instalada.
+- **PWA:** `manifest.ts`, `public/sw.js`, `public/offline.html` e íconos/splash PNG en `public/icons/` (`npm run icons:generate`, fuente `public/icons/icon.svg`). Requiere HTTPS (o `localhost`) para registrar el Service Worker. Solo se cachea HTML privado marcado con `X-Kinetic-Private: 1` y la caché se limpia al cerrar sesión o abrir `/login`.
+
+## Etapa 5 — Mercado Pago
+
+Checkout Pro real (`POST /checkout/preferences` con `binary_mode: true`) + webhook en `/api/webhooks/mercadopago`. Requiere `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` (solo servidor). El webhook valida `x-signature` (HMAC-SHA256 sobre `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` con tolerancia de 10 min), registra el evento en `webhook_events` para idempotencia, consulta `GET /v1/payments/{id}` y solo confirma pagos `approved` con `external_reference`, importe y moneda coincidentes. Sin credenciales los botones de pago online no se muestran y el endpoint responde `503`: nunca se simulan cobros.
 
 ## Configuración de Auth
 

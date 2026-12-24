@@ -7,6 +7,7 @@ import { isAdminRole } from "@/lib/auth/permissions";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { routineSchema, type RoutineInput } from "@/lib/validation/gym";
 import { uuidSchema } from "@/lib/validation/common";
+import { sendPushToUser } from "@/lib/push/deliver";
 import type { MemberRole } from "@/types/database";
 
 export type SaveRoutineInput = RoutineInput & { id?: string; trainer_id?: string | "" };
@@ -244,6 +245,14 @@ export async function publishRoutineAction(id: string): Promise<ActionResult> {
           p_payload: { routine_id: routineId },
         });
         if (notifyError) throw notifyError;
+        await sendPushToUser({
+          gymId: context.gymId,
+          userId: student.user_id,
+          title: routine.version > 1 ? "Rutina actualizada" : "Nueva rutina asignada",
+          body: routine.name,
+          url: "/mi",
+          tag: routine.version > 1 ? "routine_updated" : "routine_assigned",
+        });
       }
     }
 
