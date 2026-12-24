@@ -37,5 +37,6 @@ Matriz implementada en `src/lib/auth/permissions.ts` y reforzada en `supabase/mi
 - `students:update:self` está restringido por columnas mediante `prevent_student_self_escalation()`: solo `phone`, `email`, `address` y `avatar_path` son editables por el alumno.
 - `notifications` permite al alumno únicamente marcar `read_at` (`prevent_notification_tampering`).
 - `apply_confirmed_payment(p_payment_id)` exige `has_role('admin')` o `service_role`; un pago `confirmed` requiere `recorded_by` (admin del gym) o `provider` + `external_reference` (webhook de Mercado Pago con firma HMAC válida y importe/moneda verificados contra la API oficial). `prevent_payment_forgery` bloquea confirmaciones manuales falsificadas.
-- Storage: rutas `{gym_id}/profiles/{user_id}/...` (propio o admin) y `{gym_id}/exercises/...` (solo admin).
+- Storage: rutas `{gym_id}/profiles/{user_id}/...` (propio o admin) y `{gym_id}/exercises/...` (solo admin; lectura de todo el gimnasio, escritura solo admin). `getExerciseMediaUrlAction` valida la ruta y entrega URLs firmadas de 1 h.
+- `push_subscriptions`: cada usuario gestiona solo sus propias suscripciones de su gimnasio activo (`push_own_all`); el admin puede leer las del tenant (`push_admin_select`). `/api/push/subscribe` y `/api/push/unsubscribe` exigen sesión y validan el payload con Zod; la entrega VAPID ocurre solo en servidor (`src/lib/push/deliver.ts`).
 - `anon` no tiene permisos sobre ninguna tabla de negocio; `webhook_events` y `sync_conflicts` (escritura) quedan reservados a Service Role / admin.
