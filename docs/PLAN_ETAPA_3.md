@@ -98,6 +98,7 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 - `0012_service_role_cleanup.sql`: corrige `prevent_last_admin_removal` (un trigger `BEFORE` que devolvía `NULL` omitía silenciosamente los cambios de rol/estado permitidos; ahora devuelve `OLD`/`NEW`) y permite el borrado en cascada de un tenant por `service_role` sin debilitar el guard de último administrador ni el append-only para usuarios.
 - `0013_super_admin.sql`: agrega el rol `super_admin` de plataforma, `is_super_admin()`, herencia de `has_role('admin')`, cambio de gimnasio activo sin membresía previa y políticas cross-tenant acotadas a super-admins.
 - `0014_fix_workout_sessions_rls.sql`: `sessions_read` evaluaba `is_own_workout_session(id)` (función `STABLE` que consulta la misma tabla); durante el upsert `INSERT ... ON CONFLICT DO UPDATE` la instantánea de la función no veía la fila candidata y PostgreSQL devolvía `42501`. La política ahora evalúa columnas de la fila directamente.
+- `0015_memberships_payments.sql`, `0016_billing_webhook_support.sql`, `0017_guard_payment_status.sql`: vínculo `payments.plan_id`, unicidad de `external_reference`/`provider_payment_id`, RPC `apply_confirmed_payment` idempotente y permiso controlado de `service_role` en `prevent_payment_forgery` para webhooks verificados; impide confirmar pagos anulados/reembolsados.
 
 ### Etapa 4 — Aplicación del alumno (IMPLEMENTADA Y VERIFICADA)
 - [x] `/mi` con pestañas Entrenar / Progreso / Avisos (`src/app/(member)/mi/page.tsx`, `src/features/member/components/`).
@@ -110,14 +111,23 @@ Objetivo: CRUDs reales y operables para admin/trainer, con RLS y auditoría.
 - [x] Smoke real `node scripts/smoke-stage4.mjs`: **15/15 verificaciones OK** (render, actions, sync idempotente, unicidad de sesión/ejercicio/series, rechazo de ejercicios ajenos y series duplicadas, mediciones, notificación y limpieza).
 - [x] Regresión: `smoke-stage3.mjs` **27/27**, `smoke-super-admin.mjs` **9/9**, `smoke-gym-owner.mjs` **10/10**.
 
-## Pendientes del plan original (Etapas 5–7)
-- [ ] **Etapa 5 — Membresías y pagos:** alta/gestión de planes, vencimientos/renovaciones, cobros con Mercado Pago (webhook firmado + `webhook_events` para idempotencia). Hoy solo hay pagos manuales confirmados por admin.
-- [ ] **Etapa 5 — Membresías y pagos:** alta/gestión de planes, vencimientos/renovaciones, cobros con Mercado Pago (webhook firmado + `webhook_events` para idempotencia). Hoy solo hay pagos manuales confirmados por admin.
-- [ ] **Etapa 6 — PWA y offline:** `manifest.ts`, íconos PNG/splash, `public/sw.js`, cola offline con `idb` + sincronización de entrenamientos, Web Push (claves VAPID) y upload de media de ejercicios a Storage `exercise-media`.
+### Etapa 5 — Membresías y pagos (IMPLEMENTADA Y VERIFICADA)
+- [x] `/membresias` (solo admin): planes ARS con duración/beneficios/frecuencia, alta/renovación/cancelación de membresías, pagos manuales confirmados/pendientes, anulación de pendientes y `refresh_membership_statuses()` para vencimientos + notificaciones.
+- [x] RPC atómico e idempotente `apply_confirmed_payment` (`0015`–`0017`): activa o renueva la membresía, vincula `payments.membership_id`, bloquea pagos anulados/reembolsados y exige admin del gimnasio o `service_role`.
+- [x] Mercado Pago Checkout Pro real + webhook firmado `/api/webhooks/mercadopago`: validación HMAC-SHA256 de `x-signature` con tolerancia de 10 min, idempotencia en `webhook_events`, verificación del pago contra `GET /v1/payments/{id}`, control de `external_reference`/importe/moneda y activación solo de pagos `approved`. Sin credenciales no se simulan cobros (`503` / sin botones).
+- [x] `/mi` incorpora pestaña **Membresía**: membresía vigente, planes disponibles, checkout online si está configurado e historial de pagos confirmados.
+- [x] Tests unitarios: 37 tests en total (`tests/unit/billing.test.ts` incluido).
+- [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run db:verify` sin errores.
+- [x] Smoke real `node scripts/smoke-stage5.mjs`: **27/27 verificaciones OK** (actions, plan/pago/membresía, idempotencia, rechazo de pago anulado, RLS, vencimientos, sin checkout simulado y limpieza).
+- [x] Regresión: `smoke-stage3.mjs` **27/27**, `smoke-super-admin.mjs` **9/9**, `smoke-gym-owner.mjs` **10/10**, `smoke-stage4.mjs` **15/15**.
+
+## Pendientes del plan original (Etapas 6–7)
+- [ ] **Etapa 6 — PWA y offline:** `manifest.ts`, íconos PNG/splash, `public/sw.js`, Web Push (claves VAPID) y upload de media de ejercicios a Storage `exercise-media` (la cola offline con `idb` y la sincronización de entrenamientos ya se implementaron en Etapa 4).
 - [ ] **Etapa 7 — QA y optimización:** tests E2E, auditoría de rendimiento/seguridad y preparación de lanzamiento (HTTPS, SMTP, MFA, timezone de producción).
 
 ## Pendientes / riesgos conocidos
-- [ ] Generar tipos oficiales con `npm run db:types` cuando haya Docker/Podman (hoy tipos manuales sincronizados con `0014`).
+- [ ] Generar tipos oficiales con `npm run db:types` cuando haya Docker/Podman (hoy tipos manuales sincronizados con `0017`).
+- [ ] Configurar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` y registrar `https://<dominio>/api/webhooks/mercadopago` (topic `payment`) en Tus integraciones para habilitar cobros online reales.
 - [ ] Configurar SMTP en Supabase para que lleguen los correos de invitación y recuperación (el alta de dueños/admin ya funciona sin SMTP).
 - [ ] Reemplazar la contraseña temporal `admin1234` del super admin por una segura y activar MFA antes de exponer la app.
 - [x] Bootstrap: gimnasio `KINETIC` (`kinetic`) y super administrador creados en la BD remota. Sin datos de negocio de prueba.

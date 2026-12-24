@@ -10,7 +10,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
 | 2. Infraestructura | ✅ Implementada y verificada contra Supabase remoto |
 | 3. Panel administrativo + super_admin | ✅ Implementada y verificada contra Supabase remoto |
 | 4. Aplicación del alumno (offline-first) | ✅ Implementada y verificada contra Supabase remoto |
-| 5. Membresías y pagos | ⏳ Pendiente |
+| 5. Membresías y pagos | ✅ Implementada y verificada contra Supabase remoto |
 | 6. PWA y offline | ⏳ Pendiente |
 | 7. QA y optimización | ⏳ Pendiente |
 
@@ -26,7 +26,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
    ```bash
    cp .env.example .env.local
    ```
-2. Aplicar migraciones (`0001`–`0014`):
+2. Aplicar migraciones (`0001`–`0017`):
    ```bash
    # Local (requiere Docker)
    supabase start
@@ -89,14 +89,23 @@ Si el correo ya tenía una invitación pendiente como `admin` de ese mismo gimna
 | `/usuarios` | `users:invite` | Invitaciones, cambio de rol/estado, protección del último admin |
 | `/auditoria` | `audit:read` | Registro append-only paginado y filtrable |
 | `/gimnasios` | `gyms:manage` (solo super_admin) | Alta/edición/baja de gimnasios, asignación del admin dueño y cambio de gimnasio activo |
+| `/membresias` | `memberships:manage` / `payments:manage` (admin) | Planes ARS, asignación/renovación/cancelación de membresías, pagos manuales y confirmación, actualización de vencimientos |
 
 ## Módulo del alumno (Etapa 4)
 
-`/mi` ofrece tres pestañas (**Entrenar**, **Progreso**, **Avisos**) con rutina publicada, registro de series/reps/carga/RPE, historial de sesiones y volumen, mediciones corporales y notificaciones.
+`/mi` ofrece cuatro pestañas (**Entrenar**, **Progreso**, **Membresía**, **Avisos**) con rutina publicada, registro de series/reps/carga/RPE, historial de sesiones y volumen, mediciones corporales, membresía/pagos confirmados y notificaciones.
 
 El registro de entrenamientos es **offline-first**: los cambios se guardan en IndexedDB (`idb`, stores `pending_workouts` y `snapshot`) con UUID deterministas para `workout_exercises.id` y `workout_sets.client_id`. La sincronización (`syncWorkoutAction`) es idempotente por `(gym_id, client_uuid)` y reintenta sin duplicar sesiones, ejercicios ni series. Auto-sync drena sesiones `completed` al recuperar conexión; el botón **Sincronizar** incluye también las `in_progress`. El caché local de `/mi` se activa sin conexión.
 
 La migración `0014_fix_workout_sessions_rls.sql` corrige la política `sessions_read` para evaluar columnas de la fila en lugar de una función `STABLE` que consulta la misma tabla; sin este cambio, el upsert `INSERT ... ON CONFLICT DO UPDATE` fallaba con `42501`.
+
+## Módulo de membresías y pagos (Etapa 5)
+
+`/membresias` (solo admin) gestiona planes en ARS, duración/beneficios, alta/renovación/cancelación de membresías, cobros manuales (confirmados o pendientes) y `refresh_membership_statuses()` para vencer membresías y notificar al alumno.
+
+La confirmación pasa siempre por el RPC atómico e idempotente `apply_confirmed_payment(p_payment_id)` (`0015`–`0017`): activa o renueva la membresía del alumno y vincula `payments.membership_id`, sin duplicar filas al reintentar y bloqueando pagos anulados/reembolsados. Un pago confirmado exige `recorded_by` de un admin del gimnasio o un webhook verificado.
+
+**Mercado Pago (Checkout Pro real, sin simulación):** si están configurados `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET`, el alumno puede comprar/renovar desde `/mi`. `startCheckoutAction` crea un pago `pending` con `external_reference` única y una preferencia con `binary_mode: true`. El webhook `/api/webhooks/mercadopago` valida `x-signature` (HMAC-SHA256 sobre `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, con tolerancia de 10 min), deduplica eventos en `webhook_events`, consulta `GET /v1/payments/{id}` y solo confirma pagos `approved` con referencia, importe y moneda coincidentes. Sin credenciales, los botones online no se muestran y el endpoint responde `503`. Ver [docs/external-integrations.md](docs/external-integrations.md).
 
 ## Comandos de verificación
 
@@ -111,10 +120,11 @@ $env:SMOKE_SUPER_EMAIL = "..."; $env:SMOKE_SUPER_PASSWORD = "..."
 node scripts/smoke-super-admin.mjs  # Smoke real del rol super_admin (datos efímeros)
 node scripts/smoke-gym-owner.mjs   # Smoke end-to-end del alta del dueño/admin de un gym (requiere dev server)
 node scripts/smoke-stage4.mjs      # Smoke real de /mi + sync offline idempotente (requiere dev server)
+node scripts/smoke-stage5.mjs      # Smoke real de planes, pagos, membresías y webhook (requiere dev server)
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (29 tests), `build` y `db:verify` ejecutados sin errores.
-Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs` y **15/15** en `smoke-stage4.mjs`.
+Estado actual: `typecheck`, `lint`, `test` (37 tests), `build` y `db:verify` ejecutados sin errores.
+Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs`, **15/15** en `smoke-stage4.mjs` y **27/27** en `smoke-stage5.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
 ## Estructura
@@ -124,7 +134,7 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - `src/components`: `ui` (shadcn/ui) y `shared` (componentes reutilizables)
 - `src/lib`: Supabase, autenticación/permisos, validación Zod, errores, auditoría
 - `src/types/database.ts`: tipos del esquema
-- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0014`)
+- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0017`)
 - `scripts`: verificación de BD, aplicación de migraciones, bootstrap y smoke test
 - `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas y plan de Etapa 3
 
@@ -143,4 +153,4 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - Aislamiento por `gym_id` en RLS + FK compuestas `(gym_id, entity_id)` + helpers `SECURITY DEFINER` con `search_path = ''` + validación de roles en servidor.
 - Auditoría append-only de operaciones sensibles mediante triggers (`prevent_audit_mutation` bloquea modificaciones de usuarios; solo el borrado en cascada de un tenant por `service_role` está permitido).
 - Protección del último administrador activo en servidor y en PostgreSQL (`prevent_last_admin_removal`).
-- Sin pagos ni cobros simulados: `payments.status = 'confirmed'` exige confirmación manual de un admin o webhook verificable.
+- Sin pagos ni cobros simulados: `payments.status = 'confirmed'` exige confirmación manual de un admin o webhook de Mercado Pago con firma HMAC verificada y pago consultado a la API oficial (`x-signature`, `webhook_events` para idempotencia).

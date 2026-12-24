@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CloudUpload, Dumbbell, History, Loader2, Wifi, WifiOff } from "lucide-react";
+import { Bell, CloudUpload, CreditCard, Dumbbell, History, Loader2, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,15 +11,22 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { WorkoutTracker } from "@/features/member/components/workout-tracker";
 import { SessionHistory } from "@/features/member/components/session-history";
 import { NotificationsPanel } from "@/features/member/components/notifications-panel";
+import { MembershipPanel } from "@/features/member/components/membership-panel";
 import { listPendingWorkouts, readSnapshot, saveSnapshot } from "@/lib/offline/db";
 import { useOnline } from "@/lib/offline/online";
 import { syncPendingWorkouts } from "@/lib/offline/sync";
 import type { MemberHomeData } from "@/features/member/queries";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
-type Tab = "train" | "history" | "notifications";
+type Tab = "train" | "history" | "membership" | "notifications";
 
-export function MemberSpace({ data }: { data: MemberHomeData }) {
+export function MemberSpace({
+  data,
+  paymentStatus,
+}: {
+  data: MemberHomeData;
+  paymentStatus?: string;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("train");
   const online = useOnline();
@@ -103,11 +110,12 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-border bg-card p-1">
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1">
         {(
           [
             { id: "train", label: "Entrenar", icon: Dumbbell, badge: null },
             { id: "history", label: "Progreso", icon: History, badge: null },
+            { id: "membership", label: "Membresía", icon: CreditCard, badge: null },
             { id: "notifications", label: "Avisos", icon: Bell, badge: unread },
           ] as const
         ).map((item) => (
@@ -155,10 +163,13 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
               <CardContent>
                 {data.membership ? (
                   <div className="space-y-1">
+                    <p className="text-sm font-semibold">{data.membership.plan_name}</p>
                     <p className="text-sm font-bold tabular-nums">
                       {formatDate(data.membership.end_date)}
                     </p>
-                    <Badge>Activa</Badge>
+                    <Badge variant={data.membership.status === "active" ? "default" : "destructive"}>
+                      {data.membership.status === "active" ? "Activa" : data.membership.status}
+                    </Badge>
                   </div>
                 ) : (
                   <p className="text-xs text-muted-foreground">Sin membresía activa</p>
@@ -194,6 +205,10 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
 
       {tab === "history" ? (
         <SessionHistory sessions={data.sessions} measurements={data.measurements} />
+      ) : null}
+
+      {tab === "membership" ? (
+        <MembershipPanel data={data} paymentStatus={paymentStatus} />
       ) : null}
 
       {tab === "notifications" ? (

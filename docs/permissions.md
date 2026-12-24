@@ -36,5 +36,6 @@ Matriz implementada en `src/lib/auth/permissions.ts` y reforzada en `supabase/mi
 - `requireRole("admin" | "trainer", ...)` admite implícitamente a `super_admin`, y `isAdminRole(role)` unifica las ramas de administrador en Server Actions y componentes; `requireRole("student")` se evalúa estrictamente.
 - `students:update:self` está restringido por columnas mediante `prevent_student_self_escalation()`: solo `phone`, `email`, `address` y `avatar_path` son editables por el alumno.
 - `notifications` permite al alumno únicamente marcar `read_at` (`prevent_notification_tampering`).
+- `apply_confirmed_payment(p_payment_id)` exige `has_role('admin')` o `service_role`; un pago `confirmed` requiere `recorded_by` (admin del gym) o `provider` + `external_reference` (webhook de Mercado Pago con firma HMAC válida y importe/moneda verificados contra la API oficial). `prevent_payment_forgery` bloquea confirmaciones manuales falsificadas.
 - Storage: rutas `{gym_id}/profiles/{user_id}/...` (propio o admin) y `{gym_id}/exercises/...` (solo admin).
 - `anon` no tiene permisos sobre ninguna tabla de negocio; `webhook_events` y `sync_conflicts` (escritura) quedan reservados a Service Role / admin.

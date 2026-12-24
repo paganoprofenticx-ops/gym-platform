@@ -83,9 +83,18 @@ export default async function StudentDetailPage({
               {student.email ?? "Sin correo"}
             </p>
           </div>
-          <Badge variant={student.status === "active" ? "default" : "outline"}>
-            {student.status === "active" ? "Activo" : student.status === "inactive" ? "Inactivo" : "Suspendido"}
-          </Badge>
+          <div className="flex items-center gap-2">
+            {canSeeFinances ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/membresias?alumno=${student.id}`}>
+                  <CreditCard /> Gestionar membresía
+                </Link>
+              </Button>
+            ) : null}
+            <Badge variant={student.status === "active" ? "default" : "outline"}>
+              {student.status === "active" ? "Activo" : student.status === "inactive" ? "Inactivo" : "Suspendido"}
+            </Badge>
+          </div>
         </div>
       </div>
 

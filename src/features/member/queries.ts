@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/guards";
+import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 import type {
   EntityStatus,
   ExecutionType,
@@ -46,7 +47,30 @@ export type MemberHomeData = {
     days: MemberRoutineDay[];
   } | null;
   exercises: { id: string; name: string; primary_muscle: string | null }[];
-  membership: { id: string; end_date: string; status: MembershipStatus } | null;
+  membership: {
+    id: string;
+    plan_name: string;
+    start_date: string;
+    end_date: string;
+    status: MembershipStatus;
+  } | null;
+  plans: {
+    id: string;
+    name: string;
+    description: string | null;
+    price: number;
+    duration_days: number;
+    benefits: string[];
+  }[];
+  payments: {
+    id: string;
+    amount: number;
+    paid_at: string;
+    status: string;
+    provider: string | null;
+    method: string;
+  }[];
+  mercadopagoConfigured: boolean;
   sessions: {
     id: string;
     status: WorkoutStatus;
@@ -87,6 +111,8 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     { data: routineRow },
     { data: exerciseRows },
     { data: membershipRow },
+    { data: planRows },
+    { data: paymentRows },
     { data: sessionRows },
     { data: measurementRows },
     { data: notificationRows },
@@ -111,11 +137,22 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .limit(200),
     supabase
       .from("memberships")
-      .select("id, end_date, status")
+      .select("id, plan_id, start_date, end_date, status")
       .eq("status", "active")
       .order("end_date", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("membership_plans")
+      .select("id, name, description, price, duration_days, benefits")
+      .eq("is_active", true)
+      .order("price"),
+    supabase
+      .from("payments")
+      .select("id, amount, paid_at, status, provider, method")
+      .eq("status", "confirmed")
+      .order("paid_at", { ascending: false })
+      .limit(20),
     supabase
       .from("workout_sessions")
       .select("id, status, started_at, finished_at, routine_id, notes")
@@ -267,8 +304,32 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     routine,
     exercises,
     membership: membershipRow
-      ? { id: membershipRow.id, end_date: membershipRow.end_date, status: membershipRow.status }
+      ? {
+          id: membershipRow.id,
+          plan_name:
+            (planRows ?? []).find((plan) => plan.id === membershipRow.plan_id)?.name ?? "Membresía",
+          start_date: membershipRow.start_date,
+          end_date: membershipRow.end_date,
+          status: membershipRow.status,
+        }
       : null,
+    plans: (planRows ?? []).map((plan) => ({
+      id: plan.id,
+      name: plan.name,
+      description: plan.description,
+      price: Number(plan.price),
+      duration_days: plan.duration_days,
+      benefits: plan.benefits ?? [],
+    })),
+    payments: (paymentRows ?? []).map((payment) => ({
+      id: payment.id,
+      amount: Number(payment.amount),
+      paid_at: payment.paid_at,
+      status: payment.status,
+      provider: payment.provider,
+      method: payment.method,
+    })),
+    mercadopagoConfigured: isMercadoPagoConfigured(),
     sessions: sessions.map((session) => {
       const ids = weBySession.get(session.id) ?? [];
       const sets = ids.flatMap((id) => setsByWe.get(id) ?? []);

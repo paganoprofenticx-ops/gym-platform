@@ -147,6 +147,7 @@ type PaymentRow = Timestamps & {
   id: string;
   gym_id: string;
   student_id: string;
+  plan_id: string | null;
   membership_id: string | null;
   amount: number;
   currency: string;
@@ -159,6 +160,7 @@ type PaymentRow = Timestamps & {
   recorded_by: string | null;
   provider: string | null;
   external_reference: string | null;
+  provider_payment_id: string | null;
 };
 
 type ExerciseCategoryRow = {
@@ -380,6 +382,7 @@ export type Database = {
       is_assigned_student: { Args: { p_student_id: string }; Returns: boolean };
       select_active_gym: { Args: { p_gym_id: string }; Returns: string };
       refresh_membership_statuses: { Args: Record<string, never>; Returns: undefined };
+      apply_confirmed_payment: { Args: { p_payment_id: string }; Returns: string };
       notify_gym_user: {
         Args: {
           p_user_id: string;
