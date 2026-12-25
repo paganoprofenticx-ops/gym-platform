@@ -1,0 +1,69 @@
+# KINETIC · Checklist de lanzamiento (Etapa 7)
+
+Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Chromium real (`playwright-core`).
+
+## Verificaciones automatizadas (ejecutadas)
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` | OK (TS strict) |
+| `npm run lint` | OK (0 errores, 0 warnings) |
+| `npm test` | 58/58 tests (13 archivos) |
+| `npm run build` | OK (25 rutas, proxy activo) |
+| `npm run db:verify` | OK (esquema, RLS, funciones, buckets, grants) |
+| `node scripts/smoke-stage3.mjs` | 27/27 |
+| `node scripts/smoke-super-admin.mjs` | 9/9 |
+| `node scripts/smoke-gym-owner.mjs` | 10/10 |
+| `node scripts/smoke-stage4.mjs` | 15/15 |
+| `node scripts/smoke-stage5.mjs` | 27/27 |
+| `node scripts/smoke-stage6.mjs` | 23/23 |
+| `node scripts/smoke-turnos.mjs` | 19/19 |
+| `node scripts/e2e-stage7.mjs` | 15/15 (Chromium headless, desktop + móvil) |
+| `node scripts/audit-security.mjs` | 15/15 |
+| `node scripts/check-readiness.mjs` | diagnóstico sin secretos |
+
+Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al finalizar (`gyms=1`, `alumnos=0`, `sesiones=0`, `slots=0`, `bookings=0`, `push=0`, `media=0`).
+
+## Configuración manual pendiente (no se puede automatizar de forma segura)
+
+1. **Dominio + HTTPS + URL pública**
+   - Exponer la app detrás de HTTPS (Vercel, Cloud Run o similar). Sin HTTPS no funcionan PWA instalable, cámara del escáner QR (`getUserMedia`) ni Web Push.
+   - Definir `NEXT_PUBLIC_APP_URL=https://tu-dominio.com` en el entorno de producción y en `.env.local` de despliegue.
+   - En Supabase → **Authentication → URL Configuration**: `Site URL` = `https://tu-dominio.com` y agregar `https://tu-dominio.com/**`, `https://tu-dominio.com/api/auth/callback/**` a **Redirect URLs**.
+
+2. **Mercado Pago (Checkout Pro real)**
+   - Crear/application de credenciales de producción en Mercado Pago y cargar `MERCADOPAGO_ACCESS_TOKEN` (solo servidor) y `MERCADOPAGO_WEBHOOK_SECRET` (secreto para validar `x-signature`).
+   - En Mercado Pago → **Webhooks**, configurar la URL `https://tu-dominio.com/api/webhooks/mercadopago` para el topic **Payment**.
+   - Verificar que `NEXT_PUBLIC_APP_URL` coincida con el dominio configurado, porque la preferencia de pago usa `back_url`, `success_url`, `pending_url` y `failure_url`.
+   - Sin estas variables el checkout muestra un mensaje explícito y `/api/webhooks/mercadopago` responde `503`; nunca se simulan cobros.
+
+3. **Web Push en producción**
+   - Generar un par VAPID nuevo para producción (no reutilizar las claves locales de desarrollo): `npm run vapid:generate`.
+   - Cargar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:...` válido) en el entorno del servidor.
+   - iOS requiere la PWA instalada en pantalla de inicio (16.4+).
+
+4. **SMTP para correos transaccionales**
+   - Configurar un proveedor SMTP en Supabase → **Project Settings → Auth → SMTP Settings** para que lleguen invitaciones, recuperación y confirmación de contraseña.
+   - El alta directa del dueño desde `/gimnasios` no depende de SMTP, pero la invitación de entrenadores/alumnos sí.
+
+5. **Seguridad de cuentas**
+   - Rotar la contraseña temporal `admin1234` del super administrador por una contraseña larga y única antes de exponer la app.
+   - Activar **MFA** en Supabase Auth para el super administrador y los administradores de gimnasios.
+   - Revisar que `enable_signup` siga en `false` (alta pública desactivada) y que solo exista un `super_admin` conocido.
+
+6. **Operación y respaldo**
+   - Habilitar backups automáticos / PITR en Supabase y configurar alertas de errores y uso de base de datos.
+   - Revisar el cron `refresh-membership-statuses` (`15 0 * * *`, `America/Argentina/Buenos_Aires`).
+   - Verificar el bucket privado `exercise-media` y su política de retención/limpieza.
+
+7. **Puesta en marcha del negocio**
+   - Ingresar como admin del gimnasio **MOVE** y crear los horarios semanales en `/turnos` (día, hora, duración, cupo, modalidad `personalized`/`group`, entrenador y plan requerido opcional).
+   - Comunicar a los alumnos que pueden ver horarios, cupos disponibles y reservar/cancelar desde la pestaña **Turnos** de `/mi`.
+   - El personal gestiona reservas, asistencia y altas manuales desde **Agenda del día** en `/turnos`.
+
+## Notas técnicas de la Etapa 7
+
+- El E2E encontró y permitió corregir dos defectos reales: validación de selects vacíos en el formulario de turnos y superposición de la barra de navegación inferior móvil sobre el botón de reserva (`pb-28` en `/mi`).
+- Se sincronizó `PAGE_CACHE_NAME` (`kinetic-pages-v7`) con `VERSION` en `public/sw.js` para que el logout borre efectivamente el HTML privado cacheado.
+- Next.js 16 reemplaza `Vary` en respuestas RSC dinámicas; la protección efectiva contra caché compartida es `Cache-Control: private, no-store` más `X-Kinetic-Private: 1`, aplicados por `src/proxy.ts` y verificados por E2E.
+- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0019_training_slots.sql`.

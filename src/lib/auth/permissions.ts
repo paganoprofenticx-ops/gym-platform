@@ -31,7 +31,10 @@ export type Permission =
   | "gyms:manage"
   | "super_admins:manage"
   | "attendance:scan"
-  | "attendance:pass:self";
+  | "attendance:pass:self"
+  | "training_slots:write"
+  | "training_bookings:manage"
+  | "training_bookings:book:self";
 
 const ADMIN_PERMISSIONS: readonly Permission[] = [
   "dashboard:view",
@@ -49,6 +52,8 @@ const ADMIN_PERMISSIONS: readonly Permission[] = [
   "audit:read",
   "notifications:broadcast",
   "attendance:scan",
+  "training_slots:write",
+  "training_bookings:manage",
 ];
 
 const TRAINER_PERMISSIONS: readonly Permission[] = [
@@ -59,6 +64,8 @@ const TRAINER_PERMISSIONS: readonly Permission[] = [
   "workouts:read:assigned",
   "progress:read:assigned",
   "attendance:scan",
+  "training_slots:write",
+  "training_bookings:manage",
 ];
 
 const STUDENT_PERMISSIONS: readonly Permission[] = [
@@ -72,6 +79,7 @@ const STUDENT_PERMISSIONS: readonly Permission[] = [
   "notifications:read:self",
   "notifications:update:self",
   "attendance:pass:self",
+  "training_bookings:book:self",
 ];
 
 const SUPER_ADMIN_PERMISSIONS: readonly Permission[] = [

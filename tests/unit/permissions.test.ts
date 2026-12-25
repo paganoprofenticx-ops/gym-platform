@@ -32,6 +32,8 @@ describe("matriz de permisos", () => {
     expect(can("admin", "users:invite")).toBe(true);
     expect(can("admin", "audit:read")).toBe(true);
     expect(can("admin", "students:write")).toBe(true);
+    expect(can("admin", "training_slots:write")).toBe(true);
+    expect(can("admin", "training_bookings:manage")).toBe(true);
   });
 
   it("limita al entrenador a sus alumnos y rutinas asignadas", () => {
@@ -42,6 +44,8 @@ describe("matriz de permisos", () => {
     expect(can("trainer", "settings:manage")).toBe(false);
     expect(can("trainer", "students:write")).toBe(false);
     expect(can("trainer", "audit:read")).toBe(false);
+    expect(can("trainer", "training_slots:write")).toBe(true);
+    expect(can("trainer", "training_bookings:manage")).toBe(true);
   });
 
   it("limita al alumno a su propia información y entrenamientos", () => {
@@ -51,6 +55,9 @@ describe("matriz de permisos", () => {
     expect(can("student", "payments:manage")).toBe(false);
     expect(can("student", "routines:write:assigned")).toBe(false);
     expect(can("student", "students:read:assigned")).toBe(false);
+    expect(can("student", "training_bookings:book:self")).toBe(true);
+    expect(can("student", "training_slots:write")).toBe(false);
+    expect(can("student", "training_bookings:manage")).toBe(false);
   });
 
   it("lanza AppError FORBIDDEN ante permisos insuficientes", () => {

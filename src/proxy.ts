@@ -30,6 +30,7 @@ function copySecurityAndCookies(target: NextResponse, source: NextResponse, csp:
   }
   target.headers.set("Content-Security-Policy", csp);
   target.headers.set("Cache-Control", "private, no-store");
+  target.headers.set("Vary", "Cookie");
   return target;
 }
 
@@ -66,10 +67,9 @@ export async function proxy(request: NextRequest) {
   // Las páginas privadas varían por sesión; el Service Worker solo las guarda
   // en caché offline cuando este header está presente (evita fuga entre usuarios).
   if (!isPublic) {
-    const vary = response.headers.get("vary");
-    if (!vary || !/\bcookie\b/i.test(vary)) {
-      response.headers.append("Vary", "Cookie");
-    }
+    // Next.js puede reemplazar Vary en respuestas RSC; la protección efectiva
+    // es Cache-Control: private, no-store + el marcador X-Kinetic-Private.
+    response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("X-Kinetic-Private", "1");
   }
 

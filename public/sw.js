@@ -1,7 +1,8 @@
 /* KINETIC Service Worker · Etapa 6
  * - Assets estáticos: cache-first versionado.
- * - Navegaciones autenticadas: network-first con caché privada por cookie (Vary: Cookie)
- *   y fallback a /offline.html. Nunca se cachean respuestas /api/.
+ * - Navegaciones autenticadas: network-first; solo se cachean respuestas marcadas
+ *   como privadas (X-Kinetic-Private o Vary: Cookie) y con fallback a /offline.html.
+ *   Nunca se cachean respuestas /api/.
  * - Web Push: muestra notificación y abre la app en el destino indicado.
  */
 const VERSION = "kinetic-v7";

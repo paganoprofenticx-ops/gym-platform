@@ -12,7 +12,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
 | 4. Aplicación del alumno (offline-first) | ✅ Implementada y verificada contra Supabase remoto |
 | 5. Membresías y pagos | ✅ Implementada y verificada contra Supabase remoto |
 | 6. PWA y offline | ✅ Implementada y verificada contra Supabase remoto |
-| 7. QA y optimización | ⏳ Pendiente |
+| 7. QA, turnos y preparación de lanzamiento | ✅ Implementada y verificada contra Supabase remoto y Chromium |
 
 ## Requisitos
 
@@ -26,7 +26,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
    ```bash
    cp .env.example .env.local
    ```
-2. Aplicar migraciones (`0001`–`0017`):
+2. Aplicar migraciones (`0001`–`0019`):
    ```bash
    # Local (requiere Docker)
    supabase start
@@ -90,10 +90,12 @@ Si el correo ya tenía una invitación pendiente como `admin` de ese mismo gimna
 | `/auditoria` | `audit:read` | Registro append-only paginado y filtrable |
 | `/gimnasios` | `gyms:manage` (solo super_admin) | Alta/edición/baja de gimnasios, asignación del admin dueño y cambio de gimnasio activo |
 | `/membresias` | `memberships:manage` / `payments:manage` (admin) | Planes ARS, asignación/renovación/cancelación de membresías, pagos manuales y confirmación, actualización de vencimientos |
+| `/asistencia` | `attendance:write` (admin/trainer/super_admin) | Escáner QR con token rotativo validado en servidor y registro en `attendance_logs` |
+| `/turnos` | `training_slots:write` (admin/trainer/super_admin) | Horarios semanales, cupos, modalidad personalizada/grupo, agenda diaria, registro manual de reservas y asistencia |
 
 ## Módulo del alumno (Etapa 4)
 
-`/mi` ofrece cuatro pestañas (**Entrenar**, **Progreso**, **Membresía**, **Avisos**) con rutina publicada, registro de series/reps/carga/RPE, historial de sesiones y volumen, mediciones corporales, membresía/pagos confirmados y notificaciones.
+`/mi` ofrece seis pestañas (**Entrenar**, **Turnos**, **Pase**, **Progreso**, **Plan**, **Avisos**) con rutina publicada, registro de series/reps/carga/RPE, reserva de turnos, pase QR rotativo de acceso, historial de sesiones y volumen, mediciones corporales, membresía/pagos confirmados y notificaciones.
 
 El registro de entrenamientos es **offline-first**: los cambios se guardan en IndexedDB (`idb`, stores `pending_workouts` y `snapshot`) con UUID deterministas para `workout_exercises.id` y `workout_sets.client_id`. La sincronización (`syncWorkoutAction`) es idempotente por `(gym_id, client_uuid)` y reintenta sin duplicar sesiones, ejercicios ni series. Auto-sync drena sesiones `completed` al recuperar conexión; el botón **Sincronizar** incluye también las `in_progress`. El caché local de `/mi` se activa sin conexión.
 
@@ -115,6 +117,20 @@ La confirmación pasa siempre por el RPC atómico e idempotente `apply_confirmed
 
 **Media de ejercicios:** el formulario de `/ejercicios` sube imágenes/videos (JPG, PNG, WebP, MP4, WebM; máx. 20 MB) al bucket privado `exercise-media` bajo `{gym_id}/exercises/{uuid}.{ext}`, con RLS de solo admin para escribir y del mismo gimnasio para leer. `saveExerciseAction` valida que `media_path` pertenezca al gimnasio activo y `getExerciseMediaUrlAction` entrega URLs firmadas temporales (1 h); el alumno puede ver la demostración desde **Entrenar** en `/mi` (**Ver demo**).
 
+## Sistema de turnos de entrenamiento (Etapa 7)
+
+Pensado para gimnasios chicos con planes personalizados y grupos limitados. Migración `0019_training_slots.sql`:
+
+- **Staff (`/turnos`):** crea/edita/pausa horarios semanales recurrentes (`training_slots`: día 0=domingo…6=sábado, hora, duración, cupo, modalidad `personalized`/`group`, entrenador, plan requerido opcional, sala y notas). En **Agenda del día** consulta las reservas por fecha, registra asistencia, cancela reservas y puede anotar alumnos manualmente.
+- **Alumno (pestaña Turnos en `/mi`):** ve horarios y cupos libres de los próximos 7 días, reserva o cancela su lugar y consulta sus próximas reservas. La disponibilidad agregada se obtiene por RPC `training_slots_availability`, sin exponer la identidad de otros alumnos.
+- **Integridad:** `book_training_slot`, `cancel_training_booking` y `set_training_booking_attendance` son `SECURITY DEFINER` con `search_path = ''`, bloqueo `pg_advisory_xact_lock` por `(turno, fecha)` para impedir sobrecupo concurrente, verificación de membresía activa y plan, ventana de reserva de hoy a +60 días en la zona horaria del gimnasio y unicidad parcial de reservas activas. RLS permite a los alumnos solo `SELECT` de sus propias reservas; el alta directa por cliente está bloqueada.
+
+## Seguridad, asistencia QR y QA (Etapa 7)
+
+- Pase QR rotativo (`/api/access-pass`, `src/lib/attendance/token.ts`) con firma HMAC y expiración corta, validado en servidor por `/asistencia` antes de escribir `attendance_logs`.
+- `src/lib/security.ts` aporta rate limiting sliding-window, CSP con nonce y defensas contra SSRF/open-redirect; `src/lib/timeout.ts` (`withTimeout`) y `src/lib/errors.ts` (`AppError`) acotan latencias y muestran mensajes claros sin exponer detalles internos.
+- Auditoría de seguridad (`node scripts/audit-security.mjs`), E2E real en Chromium (`node scripts/e2e-stage7.mjs`) y diagnóstico de configuración pendiente (`node scripts/check-readiness.mjs`). Ver [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+
 ## Comandos de verificación
 
 ```bash
@@ -130,10 +146,15 @@ node scripts/smoke-gym-owner.mjs   # Smoke end-to-end del alta del dueño/admin 
 node scripts/smoke-stage4.mjs      # Smoke real de /mi + sync offline idempotente (requiere dev server)
 node scripts/smoke-stage5.mjs      # Smoke real de planes, pagos, membresías y webhook (requiere dev server)
 node scripts/smoke-stage6.mjs      # Smoke real de PWA, push/RLS y media firmada (requiere dev server)
+node scripts/smoke-turnos.mjs      # Smoke real de turnos, cupos atómicos y RLS (requiere dev server)
+$env:SMOKE_SUPER_EMAIL = "..."; $env:SMOKE_SUPER_PASSWORD = "..."
+node scripts/e2e-stage7.mjs        # E2E real en Chromium (desktop admin + móvil alumno)
+node scripts/audit-security.mjs    # Auditoría estática y de cabeceras HTTP
+node scripts/check-readiness.mjs   # Diagnóstico de configuración manual pendiente
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (40 tests), `build` y `db:verify` ejecutados sin errores.
-Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs`, **15/15** en `smoke-stage4.mjs`, **27/27** en `smoke-stage5.mjs` y **23/23** en `smoke-stage6.mjs`.
+Estado actual: `typecheck`, `lint`, `test` (58 tests), `build` y `db:verify` ejecutados sin errores.
+Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs`, **15/15** en `smoke-stage4.mjs`, **27/27** en `smoke-stage5.mjs`, **23/23** en `smoke-stage6.mjs`, **19/19** en `smoke-turnos.mjs`, **15/15** en `e2e-stage7.mjs` y **15/15** en `audit-security.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
 ## Estructura
@@ -143,9 +164,9 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - `src/components`: `ui` (shadcn/ui) y `shared` (componentes reutilizables)
 - `src/lib`: Supabase, autenticación/permisos, validación Zod, errores, auditoría
 - `src/types/database.ts`: tipos del esquema
-- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0017`)
-- `scripts`: verificación de BD, aplicación de migraciones, bootstrap y smoke test
-- `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas y plan de Etapa 3
+- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0019`)
+- `scripts`: verificación de BD, aplicación de migraciones, bootstrap, smokes, E2E y auditoría
+- `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas, plan de Etapa 3 y checklist de lanzamiento
 
 ## Documentación
 
@@ -155,6 +176,7 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - [Roles y permisos](docs/permissions.md)
 - [Integraciones externas](docs/external-integrations.md)
 - [Plan Etapa 3](docs/PLAN_ETAPA_3.md)
+- [Checklist de lanzamiento](docs/LAUNCH_CHECKLIST.md)
 
 ## Seguridad
 
@@ -164,3 +186,4 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - Protección del último administrador activo en servidor y en PostgreSQL (`prevent_last_admin_removal`).
 - Sin pagos ni cobros simulados: `payments.status = 'confirmed'` exige confirmación manual de un admin o webhook de Mercado Pago con firma HMAC verificada y pago consultado a la API oficial (`x-signature`, `webhook_events` para idempotencia).
 - Sin notificaciones push simuladas: el envío requiere claves VAPID reales y `web-push` contra endpoints de suscripción registrados por el propio usuario; `VAPID_PRIVATE_KEY` nunca sale del servidor.
+- Rate limiting en rutas sensibles, `withTimeout` en auth/asistencia/turnos/pase QR/sync offline, CSP con nonce, `Cache-Control: private, no-store` + `X-Kinetic-Private: 1` en páginas privadas y limpieza de caché privada del Service Worker al cerrar sesión.

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CloudUpload, CreditCard, Dumbbell, History, Loader2, QrCode, Wifi, WifiOff } from "lucide-react";
+import { Bell, CalendarDays, CloudUpload, CreditCard, Dumbbell, History, Loader2, QrCode, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,13 +13,15 @@ import { AccessPassPanel } from "@/features/member/components/access-pass-panel"
 import { SessionHistory } from "@/features/member/components/session-history";
 import { NotificationsPanel } from "@/features/member/components/notifications-panel";
 import { MembershipPanel } from "@/features/member/components/membership-panel";
+import { TrainingAgenda } from "@/features/member/components/training-agenda";
 import { listPendingWorkouts, readSnapshot, saveSnapshot } from "@/lib/offline/db";
 import { useOnline } from "@/lib/offline/online";
 import { syncPendingWorkouts } from "@/lib/offline/sync";
 import type { MemberHomeData } from "@/features/member/queries";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { todayInTimeZone } from "@/lib/training/schedule";
 
-type Tab = "train" | "pass" | "history" | "membership" | "notifications";
+type Tab = "train" | "turnos" | "pass" | "history" | "membership" | "notifications";
 
 export function MemberSpace({
   data,
@@ -82,6 +84,7 @@ export function MemberSpace({
 
   const navItems: { id: Tab; label: string; icon: typeof Dumbbell; badge?: number }[] = [
     { id: "train", label: "Entrenar", icon: Dumbbell },
+    { id: "turnos", label: "Turnos", icon: CalendarDays },
     { id: "pass", label: "Pase", icon: QrCode },
     { id: "history", label: "Progreso", icon: History },
     { id: "membership", label: "Plan", icon: CreditCard },
@@ -89,7 +92,7 @@ export function MemberSpace({
   ];
 
   return (
-    <div className="space-y-5 animate-kinetic-rise">
+    <div className="space-y-5 pb-28 animate-kinetic-rise">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-primary">
@@ -194,6 +197,19 @@ export function MemberSpace({
         </div>
       ) : null}
 
+      {tab === "turnos" ? (
+        <TrainingAgenda
+          training={data.training}
+          hasActiveMembership={
+            Boolean(data.membership) &&
+            data.membership?.status === "active" &&
+            data.membership.end_date >= todayInTimeZone(data.training.gymTimezone)
+          }
+          online={online}
+          onChanged={refreshPending}
+        />
+      ) : null}
+
       {tab === "pass" ? <AccessPassPanel /> : null}
 
       {tab === "history" ? (
@@ -244,7 +260,7 @@ export function MemberSpace({
         aria-label="Navegación del alumno"
         className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        <div className="kinetic-glass grid grid-cols-5 gap-1 rounded-2xl border border-white/[0.1] p-1.5 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.85)]">
+        <div className="kinetic-glass grid grid-cols-6 gap-1 rounded-2xl border border-white/[0.1] p-1.5 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.85)]">
           {navItems.map((item) => {
             const active = tab === item.id;
             return (

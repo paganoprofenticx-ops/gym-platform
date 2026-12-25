@@ -358,6 +358,37 @@ type AttendanceLogRow = {
   created_at: string;
 };
 
+export type TrainingModality = "personalized" | "group";
+export type TrainingBookingStatus = "booked" | "attended" | "cancelled";
+
+type TrainingSlotRow = Timestamps & {
+  id: string;
+  gym_id: string;
+  title: string;
+  modality: TrainingModality;
+  weekday: number;
+  start_time: string;
+  duration_minutes: number;
+  capacity: number;
+  trainer_id: string | null;
+  plan_id: string | null;
+  location: string | null;
+  notes: string | null;
+  is_active: boolean;
+};
+
+type TrainingBookingRow = Timestamps & {
+  id: string;
+  gym_id: string;
+  slot_id: string;
+  student_id: string;
+  booking_date: string;
+  status: TrainingBookingStatus;
+  booked_by: string | null;
+  cancelled_at: string | null;
+  notes: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -385,6 +416,8 @@ export type Database = {
       audit_logs: TableDef<AuditLogRow>;
       webhook_events: TableDef<WebhookEventRow>;
       attendance_logs: TableDef<AttendanceLogRow>;
+      training_slots: TableDef<TrainingSlotRow>;
+      training_bookings: TableDef<TrainingBookingRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -410,6 +443,22 @@ export type Database = {
       archive_student_routines: {
         Args: { p_student_id: string; p_exclude_routine_id: string };
         Returns: number;
+      };
+      book_training_slot: {
+        Args: { p_slot_id: string; p_booking_date: string; p_student_id?: string };
+        Returns: string;
+      };
+      cancel_training_booking: {
+        Args: { p_booking_id: string };
+        Returns: string;
+      };
+      set_training_booking_attendance: {
+        Args: { p_booking_id: string; p_attended: boolean };
+        Returns: string;
+      };
+      training_slots_availability: {
+        Args: { p_from_date: string; p_to_date: string };
+        Returns: { slot_id: string; booking_date: string; reserved: number }[];
       };
     };
     Enums: {

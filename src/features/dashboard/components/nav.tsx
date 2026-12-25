@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   Building2,
+  CalendarDays,
   CreditCard,
   ClipboardList,
   Dumbbell,
@@ -39,6 +40,13 @@ const NAV_ITEMS: NavItem[] = [
     permission: ["students:read:all", "students:read:assigned"],
   },
   { href: "/membresias", label: "Membresías", group: "Operación", icon: CreditCard, permission: "memberships:manage" },
+  {
+    href: "/turnos",
+    label: "Turnos",
+    group: "Entrenamiento",
+    icon: CalendarDays,
+    permission: "training_slots:write",
+  },
   {
     href: "/rutinas",
     label: "Rutinas",

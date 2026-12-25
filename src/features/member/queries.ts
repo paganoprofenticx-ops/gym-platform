@@ -2,12 +2,15 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/guards";
 import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 import { getVapidPublicKey, isPushConfigured } from "@/lib/push/config";
+import { addDays, todayInTimeZone } from "@/lib/training/schedule";
 import type {
   EntityStatus,
   ExecutionType,
   MediaType,
   MembershipStatus,
   NotificationType,
+  TrainingBookingStatus,
+  TrainingModality,
   WorkoutStatus,
 } from "@/types/database";
 
@@ -112,6 +115,33 @@ export type MemberHomeData = {
     read_at: string | null;
     created_at: string;
   }[];
+  training: {
+    gymTimezone: string;
+    slots: {
+      id: string;
+      title: string;
+      modality: TrainingModality;
+      weekday: number;
+      start_time: string;
+      duration_minutes: number;
+      capacity: number;
+      trainer_name: string | null;
+      plan_name: string | null;
+      location: string | null;
+      notes: string | null;
+    }[];
+    bookings: {
+      id: string;
+      slot_id: string;
+      booking_date: string;
+      status: TrainingBookingStatus;
+    }[];
+    availability: {
+      slot_id: string;
+      booking_date: string;
+      reserved: number;
+    }[];
+  };
 };
 
 export async function getMemberHomeData(): Promise<MemberHomeData> {
@@ -308,6 +338,47 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     setsByWe.set(set.workout_exercise_id, list);
   }
 
+  const todayStr = todayInTimeZone();
+  const [{ data: gymRow }, slotRowsRes, trainerRowsRes, planNameRowsRes, bookingRowsRes, availabilityRes] =
+    await Promise.all([
+      supabase.from("gyms").select("timezone").eq("id", context.gymId).maybeSingle(),
+      supabase
+        .from("training_slots")
+        .select(
+          "id, title, modality, weekday, start_time, duration_minutes, capacity, trainer_id, plan_id, location, notes",
+        )
+        .eq("is_active", true)
+        .order("weekday")
+        .order("start_time"),
+      supabase.from("trainers").select("id, first_name, last_name"),
+      supabase.from("membership_plans").select("id, name"),
+      studentRow
+        ? supabase
+            .from("training_bookings")
+            .select("id, slot_id, booking_date, status")
+            .eq("student_id", studentRow.id)
+            .neq("status", "cancelled")
+            .gte("booking_date", todayInTimeZone())
+            .order("booking_date")
+        : Promise.resolve({ data: [], error: null }),
+      supabase.rpc("training_slots_availability", {
+        p_from_date: todayStr,
+        p_to_date: addDays(todayStr, 6),
+      }),
+    ]);
+
+  // Si la migración 0019 aún no se aplicó, el resto del espacio del alumno sigue operativo.
+  const migrationMissing = [slotRowsRes, bookingRowsRes, availabilityRes].some(
+    (res) => res.error?.code === "42P01" || res.error?.code === "PGRST205",
+  );
+  const trainerNames = new Map(
+    (trainerRowsRes.data ?? []).map((t) => [
+      t.id,
+      `${t.first_name} ${t.last_name}`.trim(),
+    ]),
+  );
+  const planNames = new Map((planNameRowsRes.data ?? []).map((p) => [p.id, p.name]));
+
   return {
     gymId: context.gymId,
     userId: context.userId,
@@ -387,5 +458,42 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       read_at: row.read_at,
       created_at: row.created_at,
     })),
+    training: {
+      gymTimezone: gymRow?.timezone ?? "America/Argentina/Buenos_Aires",
+      slots: migrationMissing
+        ? []
+        : (slotRowsRes.data ?? []).map((slot) => ({
+            id: slot.id,
+            title: slot.title,
+            modality: slot.modality as TrainingModality,
+            weekday: slot.weekday,
+            start_time: slot.start_time,
+            duration_minutes: slot.duration_minutes,
+            capacity: slot.capacity,
+            trainer_name: slot.trainer_id ? (trainerNames.get(slot.trainer_id) ?? null) : null,
+            plan_name: slot.plan_id ? (planNames.get(slot.plan_id) ?? null) : null,
+            location: slot.location,
+            notes: slot.notes,
+          })),
+      bookings: migrationMissing
+        ? []
+        : (bookingRowsRes.data ?? []).map((booking) => ({
+            id: booking.id,
+            slot_id: booking.slot_id,
+            booking_date: booking.booking_date,
+            status: booking.status as TrainingBookingStatus,
+          })),
+      availability: migrationMissing
+        ? []
+        : ((availabilityRes.data ?? []) as {
+            slot_id: string;
+            booking_date: string;
+            reserved: number;
+          }[]).map((row) => ({
+            slot_id: row.slot_id,
+            booking_date: row.booking_date,
+            reserved: Number(row.reserved),
+          })),
+    },
   };
 }

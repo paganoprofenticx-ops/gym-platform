@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   Building2,
+  CalendarDays,
   ClipboardList,
   CornerDownLeft,
   CreditCard,
@@ -63,6 +64,16 @@ const COMMANDS: CommandItem[] = [
     keywords: "socios clientes miembros",
     icon: Users,
     permission: ["students:read:all", "students:read:assigned"],
+  },
+  {
+    id: "turnos",
+    label: "Turnos y horarios",
+    hint: "Cupos, agendas y reservas",
+    group: "Navegación",
+    href: "/turnos",
+    keywords: "turnos reservas horarios cupos agenda clases grupos",
+    icon: CalendarDays,
+    permission: "training_slots:write",
   },
   {
     id: "rutinas",
