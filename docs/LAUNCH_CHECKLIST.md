@@ -9,7 +9,7 @@ Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Ch
 | `npm run typecheck` | OK (TS strict) |
 | `npm run lint` | OK (0 errores, 0 warnings) |
 | `npm test` | 58/58 tests (13 archivos) |
-| `npm run build` | OK (25 rutas, proxy activo) |
+| `npm run build` | OK (27 rutas, proxy activo) |
 | `npm run db:verify` | OK (esquema, RLS, funciones, buckets, grants) |
 | `node scripts/smoke-stage3.mjs` | 27/27 |
 | `node scripts/smoke-super-admin.mjs` | 9/9 |
@@ -18,9 +18,9 @@ Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Ch
 | `node scripts/smoke-stage5.mjs` | 27/27 |
 | `node scripts/smoke-stage6.mjs` | 23/23 |
 | `node scripts/smoke-turnos.mjs` | 19/19 |
-| `node scripts/e2e-stage7.mjs` | 16/16 (Chromium headless, desktop + móvil; incluye barra inferior de `/mi`) |
+| `node scripts/e2e-stage7.mjs` | 19/19 (Chromium headless, desktop + móvil; barra inferior de `/mi`, magic link y callback `token_hash`) |
 | `node scripts/smoke-profile.mjs` | 19/19 (perfil self-service, saludo nominal, textos y RLS) |
-| `node scripts/audit-security.mjs` | 15/15 |
+| `node scripts/audit-security.mjs` | 17/17 |
 | `node scripts/check-readiness.mjs` | diagnóstico sin secretos |
 
 Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al finalizar (`gyms=1`, `alumnos=0`, `sesiones=0`, `bookings=0`, `push=0`, `media=0`, y el conteo de `training_slots`/`trainers`/`profiles` vuelve a su valor base, preservando los horarios y fichas creados manualmente).
@@ -43,9 +43,15 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
    - Cargar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:...` válido) en el entorno del servidor.
    - iOS requiere la PWA instalada en pantalla de inicio (16.4+).
 
-4. **SMTP para correos transaccionales**
-   - Configurar un proveedor SMTP en Supabase → **Project Settings → Auth → SMTP Settings** para que lleguen invitaciones, recuperación y confirmación de contraseña.
-   - El alta directa del dueño desde `/gimnasios` no depende de SMTP, pero la invitación de entrenadores/alumnos sí.
+4. **SMTP y plantillas de correo en Supabase**
+   - Configurar un proveedor SMTP en Supabase → **Project Settings → Auth → SMTP Settings** para que lleguen invitaciones, magic links y recuperación de contraseña.
+   - En **Authentication → Templates** reemplazar el link de las 3 plantillas por `token_hash` (si se deja `{{ .ConfirmationURL }}`, el link usa un `code` PKCE sin verificador en el navegador del invitado y cae a `/login?error=auth`):
+     - **Invite user**: `<a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=invite&next=/reset-password">Aceptar invitación</a>`
+     - **Recovery**: `<a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password">Definir nueva contraseña</a>`
+     - **Magic Link**: `<a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=magiclink&next=/">Ingresar a KINETIC</a>`
+   - `Site URL` debe ser exactamente el origen de la app (punto 1); el callback valida el origen y la ruta `next`.
+   - Con esto, la invitación abre directamente «Definí tu contraseña» en un solo clic, y `/login` ofrece además «Enviarme un enlace de acceso (sin contraseña)» (`shouldCreateUser: false`, sin registro público).
+   - El alta directa del dueño desde `/gimnasios` no depende de SMTP, pero las invitaciones y magic links sí.
 
 5. **Seguridad de cuentas**
    - Rotar la contraseña temporal `admin1234` del super administrador por una contraseña larga y única antes de exponer la app.
@@ -65,6 +71,6 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
 ## Notas técnicas de la Etapa 7
 
 - El E2E encontró y permitió corregir dos defectos reales: validación de selects vacíos en el formulario de turnos y superposición de la barra de navegación inferior móvil sobre el botón de reserva (`pb-28` en `/mi`).
-- Se sincronizó `PAGE_CACHE_NAME` (`kinetic-pages-v7`) con `VERSION` en `public/sw.js` para que el logout borre efectivamente el HTML privado cacheado.
+- Se sincronizó `PAGE_CACHE_NAME` (`kinetic-pages-v8`) con `VERSION` en `public/sw.js` para que el logout borre efectivamente el HTML privado cacheado.
 - Next.js 16 reemplaza `Vary` en respuestas RSC dinámicas; la protección efectiva contra caché compartida es `Cache-Control: private, no-store` más `X-Kinetic-Private: 1`, aplicados por `src/proxy.ts` y verificados por E2E.
 - `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0020_profile_self_service.sql` (solo agrega política RLS y actualiza la función trigger, sin cambios de columnas).

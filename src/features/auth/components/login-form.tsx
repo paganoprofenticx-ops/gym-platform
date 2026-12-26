@@ -5,30 +5,68 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/shared/form-field";
-import { signInAction } from "@/features/auth/actions";
-import { loginSchema, type LoginInput } from "@/lib/validation/auth";
+import { sendMagicLinkAction, signInAction } from "@/features/auth/actions";
+import { forgotPasswordSchema, loginSchema, type LoginInput } from "@/lib/validation/auth";
 import { clearPrivatePageCache } from "@/lib/pwa/client";
 import { DEFAULT_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
 import { toAppError } from "@/lib/errors";
 
-export function LoginForm() {
+export function LoginForm({ authError = false }: { authError?: boolean }) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(
+    authError
+      ? "El enlace de acceso es inválido o expiró. Solicitá uno nuevo o ingresá con tu contraseña."
+      : null,
+  );
+  const [magicMode, setMagicMode] = useState(false);
+  const [magicEmail, setMagicEmail] = useState("");
+  const [magicError, setMagicError] = useState<string | null>(null);
+  const [magicSent, setMagicSent] = useState(false);
+  const [magicPending, setMagicPending] = useState(false);
 
   // Defensa en profundidad: al llegar a /login se descarta cualquier HTML
   // privado cacheado en este dispositivo antes de abrir otra sesión.
   useEffect(() => {
     void clearPrivatePageCache();
   }, []);
+
+  async function onMagicSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setMagicError(null);
+    setMagicSent(false);
+    const parsed = forgotPasswordSchema.safeParse({ email: magicEmail });
+    if (!parsed.success) {
+      setMagicError(parsed.error.issues[0]?.message ?? "Ingresá un correo válido");
+      return;
+    }
+    setMagicPending(true);
+    try {
+      const result = await withTimeout(
+        sendMagicLinkAction(parsed.data),
+        DEFAULT_TIMEOUT_MS + 2_000,
+        "El envío del enlace tardó demasiado. Verificá tu conexión e intentá nuevamente.",
+      );
+      if (!result.ok) {
+        setMagicError(result.error.message);
+        return;
+      }
+      setMagicSent(true);
+      toast.success("Enlace de acceso enviado");
+    } catch (error) {
+      setMagicError(toAppError(error).message);
+    } finally {
+      setMagicPending(false);
+    }
+  }
 
   const {
     register,
@@ -127,6 +165,62 @@ export function LoginForm() {
             {!isSubmitting ? <ArrowRight className="size-4" /> : null}
           </Button>
         </form>
+
+        <div className="mt-5 border-t border-white/[0.08] pt-4">
+          {magicMode ? (
+            <form onSubmit={onMagicSubmit} className="space-y-3" noValidate>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">Acceso sin contraseña</p>
+                <p className="text-xs text-muted-foreground">
+                  Te enviamos un enlace de un solo uso a tu correo registrado. No crea cuentas nuevas.
+                </p>
+              </div>
+              {magicError ? <Alert variant="destructive">{magicError}</Alert> : null}
+              {magicSent ? (
+                <Alert>Te enviamos el enlace. Revisá tu correo y la carpeta de spam.</Alert>
+              ) : null}
+              <FormField label="Correo electrónico" htmlFor="magic_email">
+                <Input
+                  id="magic_email"
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="tu@correo.com"
+                  value={magicEmail}
+                  onChange={(e) => setMagicEmail(e.target.value)}
+                  disabled={magicPending}
+                />
+              </FormField>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setMagicMode(false);
+                    setMagicError(null);
+                    setMagicSent(false);
+                  }}
+                  disabled={magicPending}
+                >
+                  Volver
+                </Button>
+                <Button type="submit" className="flex-1" disabled={magicPending}>
+                  {magicPending ? <Loader2 className="animate-spin" /> : <Mail className="size-4" />}
+                  Enviar enlace
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setMagicMode(true)}
+              className="flex w-full items-center justify-center gap-2 text-xs font-medium text-primary/90 transition-colors hover:text-primary hover:underline"
+            >
+              <Mail className="size-3.5" />
+              Enviarme un enlace de acceso (sin contraseña)
+            </button>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

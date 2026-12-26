@@ -121,6 +121,22 @@ try {
       loginResponse?.headers()["cache-control"]?.includes("no-store"),
       `cache-control=${loginResponse?.headers()["cache-control"]}`);
 
+    check("Login ofrece acceso por magic link sin registro público",
+      (await page.getByRole("button", { name: "Enviarme un enlace de acceso (sin contraseña)" }).count()) === 1);
+    await page.getByRole("button", { name: "Enviarme un enlace de acceso (sin contraseña)" }).click();
+    check("Formulario de magic link solicita solo correo",
+      (await page.locator("#magic_email").count()) === 1);
+    await page.getByRole("button", { name: "Volver" }).click();
+
+    const badLink = await page.goto(
+      `${appUrl}/api/auth/callback?token_hash=invalid&type=invite&next=/reset-password`,
+      { waitUntil: "networkidle" },
+    );
+    check("Callback token_hash inválido redirige a /login con aviso",
+      new URL(badLink.url()).pathname === "/login" &&
+        (await page.getByText(/enlace de acceso es inválido/i).count()) === 1,
+      badLink.url());
+
     await page.locator("#email").fill(superEmail);
     await page.locator("#password").fill(superPassword);
     await page.getByRole("button", { name: /Ingresar/i }).click();

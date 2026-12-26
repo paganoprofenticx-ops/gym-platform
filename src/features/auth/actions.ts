@@ -129,6 +129,50 @@ export async function requestPasswordResetAction(
   }
 }
 
+/** Acceso sin contraseña mediante enlace de un solo uso (magic link).
+ *  shouldCreateUser: false evita que se habilite registro público por OTP. */
+export async function sendMagicLinkAction(input: ForgotPasswordInput): Promise<ActionResult> {
+  try {
+    const parsed = forgotPasswordSchema.parse(input);
+    const requestHeaders = await headers();
+    const ip = getClientIpFromHeaders(requestHeaders);
+    const rate = checkRateLimit({ key: `auth:magic:ip:${ip}`, limit: 5, windowMs: 10 * 60_000 });
+    if (!rate.allowed) {
+      throw new AppError("RATE_LIMITED", "Demasiadas solicitudes. Esperá unos minutos");
+    }
+
+    const supabase = await createClient();
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    const { error } = await withTimeout(
+      supabase.auth.signInWithOtp({
+        email: parsed.email.toLowerCase(),
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${appUrl}/api/auth/callback?next=/`,
+        },
+      }),
+      MAIL_TIMEOUT_MS,
+      "El envío del enlace tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",
+    );
+    if (error) {
+      if (error.status === 429) {
+        throw new AppError("RATE_LIMITED", "Demasiadas solicitudes. Esperá unos minutos");
+      }
+      if (/smtp|error sending|email.*send|mail.*service|not authorized/i.test(error.message ?? "")) {
+        throw new AppError(
+          "SERVICE_UNAVAILABLE",
+          "El servicio de mensajería por correo no está configurado o no responde. Intentá más tarde o contactá al administrador.",
+        );
+      }
+    }
+
+    // Respuesta genérica para evitar enumeración de usuarios.
+    return success(undefined);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
 export async function updatePasswordAction(input: ResetPasswordInput): Promise<ActionResult> {
   try {
     const parsed = resetPasswordSchema.parse(input);
