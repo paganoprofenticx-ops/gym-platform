@@ -8,5 +8,9 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
-  return <LoginForm authError={error === "auth"} />;
+  return (
+    <LoginForm
+      authError={error === "auth" ? "auth" : error === "not_invited" ? "not_invited" : null}
+    />
+  );
 }

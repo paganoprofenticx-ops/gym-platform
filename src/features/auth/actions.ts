@@ -9,6 +9,7 @@ import { failure, success, type ActionResult, AppError } from "@/lib/errors";
 import { requireActionPermission } from "@/lib/auth/guards";
 import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
 import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
+import { uuidSchema } from "@/lib/validation/common";
 import {
   forgotPasswordSchema,
   inviteUserSchema,
@@ -129,45 +130,38 @@ export async function requestPasswordResetAction(
   }
 }
 
-/** Acceso sin contraseña mediante enlace de un solo uso (magic link).
- *  shouldCreateUser: false evita que se habilite registro público por OTP. */
-export async function sendMagicLinkAction(input: ForgotPasswordInput): Promise<ActionResult> {
+/** Inicia flujo OAuth con Google; el callback valida que el usuario haya sido invitado a una sede. */
+export async function signInWithGoogleAction(): Promise<ActionResult<{ url: string }>> {
   try {
-    const parsed = forgotPasswordSchema.parse(input);
     const requestHeaders = await headers();
     const ip = getClientIpFromHeaders(requestHeaders);
-    const rate = checkRateLimit({ key: `auth:magic:ip:${ip}`, limit: 5, windowMs: 10 * 60_000 });
+    const rate = checkRateLimit({ key: `auth:google:ip:${ip}`, limit: 20, windowMs: 5 * 60_000 });
     if (!rate.allowed) {
-      throw new AppError("RATE_LIMITED", "Demasiadas solicitudes. Esperá unos minutos");
+      throw new AppError("RATE_LIMITED", "Demasiados intentos. Esperá unos minutos antes de reintentar");
     }
 
     const supabase = await createClient();
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const { error } = await withTimeout(
-      supabase.auth.signInWithOtp({
-        email: parsed.email.toLowerCase(),
+    const { data, error } = await withTimeout(
+      supabase.auth.signInWithOAuth({
+        provider: "google",
         options: {
-          shouldCreateUser: false,
-          emailRedirectTo: `${appUrl}/api/auth/callback?next=/`,
+          redirectTo: `${appUrl}/api/auth/callback?next=/`,
+          queryParams: { prompt: "select_account" },
         },
       }),
-      MAIL_TIMEOUT_MS,
-      "El envío del enlace tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",
+      DEFAULT_TIMEOUT_MS,
+      "No se pudo iniciar la conexión con Google a tiempo. Intentá nuevamente.",
     );
-    if (error) {
-      if (error.status === 429) {
-        throw new AppError("RATE_LIMITED", "Demasiadas solicitudes. Esperá unos minutos");
-      }
-      if (/smtp|error sending|email.*send|mail.*service|not authorized/i.test(error.message ?? "")) {
-        throw new AppError(
-          "SERVICE_UNAVAILABLE",
-          "El servicio de mensajería por correo no está configurado o no responde. Intentá más tarde o contactá al administrador.",
-        );
-      }
+    if (error) throw error;
+    if (!data?.url) {
+      throw new AppError(
+        "SERVICE_UNAVAILABLE",
+        "El inicio de sesión con Google no está habilitado en este servidor.",
+      );
     }
 
-    // Respuesta genérica para evitar enumeración de usuarios.
-    return success(undefined);
+    return success({ url: data.url });
   } catch (error) {
     return failure(error);
   }
@@ -237,6 +231,64 @@ export async function inviteUserAction(input: InviteUserInput): Promise<ActionRe
       action: "invite",
       entityType: "auth.user",
       details: { email: parsed.email, role: parsed.role },
+    });
+
+    return success(undefined);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Reenvía la invitación a un usuario que aún no activó su cuenta (link vencido o perdido). */
+export async function resendUserInviteAction(userId: string): Promise<ActionResult> {
+  try {
+    const context = await requireActionPermission("users:invite");
+    const id = uuidSchema.parse(userId);
+    const admin = createAdminClient();
+
+    const { data: found, error: loadError } = await admin.auth.admin.getUserById(id);
+    if (loadError) throw loadError;
+    if (!found.user) throw new AppError("NOT_FOUND", "No se encontró el usuario");
+    if (!found.user.email) throw new AppError("VALIDATION_ERROR", "El usuario no tiene correo");
+    if (found.user.confirmed_at) {
+      throw new AppError("CONFLICT", "Este usuario ya activó su cuenta; no hace falta reenviar la invitación");
+    }
+
+    const { data: member } = await admin
+      .from("gym_members")
+      .select("gym_id, role, status")
+      .eq("user_id", id)
+      .maybeSingle();
+    if (!member) throw new AppError("NOT_FOUND", "No se encontró la pertenencia del usuario");
+    if (context.role !== "super_admin" && member.gym_id !== context.gymId) {
+      throw new AppError("FORBIDDEN", "No podés gestionar usuarios de otro gimnasio");
+    }
+    if (member.role === "super_admin" && context.role !== "super_admin") {
+      throw new AppError("FORBIDDEN", "No podés gestionar super administradores");
+    }
+
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+    const { error } = await withTimeout(
+      admin.auth.admin.inviteUserByEmail(found.user.email, {
+        data: {
+          full_name: found.user.user_metadata?.full_name ?? "",
+          role: member.role,
+          gym_id: member.gym_id,
+        },
+        redirectTo: `${appUrl}/api/auth/callback?next=/reset-password&type=invite`,
+      }),
+      MAIL_TIMEOUT_MS,
+      "El reenvío de la invitación tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",
+    );
+    if (error) throw error;
+
+    await logSystemAudit({
+      gymId: context.gymId,
+      actorUserId: context.userId,
+      action: "invite",
+      entityType: "auth.user",
+      entityId: id,
+      details: { event: "invite_resent", email: found.user.email },
     });
 
     return success(undefined);

@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, ShieldCheck, UserPlus } from "lucide-react";
+import { Loader2, MailCheck, Plus, Send, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,10 +16,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FormField } from "@/components/shared/form-field";
 import { inviteUserAction } from "@/features/auth/actions";
-import { setMemberStatusAction, updateMemberRoleAction } from "@/features/users/actions";
+import {
+  deleteUserAction,
+  resendUserInviteAction,
+  setMemberStatusAction,
+  updateMemberRoleAction,
+} from "@/features/users/actions";
 import { inviteUserSchema, type InviteUserInput } from "@/lib/validation/auth";
 import { roleLabel } from "@/lib/auth/permissions";
 import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
@@ -34,6 +41,7 @@ export type MemberRow = {
   joined_at: string;
   full_name: string;
   email: string | null;
+  confirmed?: boolean;
 };
 
 const BASE_ROLES: MemberRole[] = ["admin", "trainer", "student"];
@@ -56,6 +64,8 @@ export function UsersManager({
   const [role, setRole] = useState<MemberRole>("student");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [invitePending, setInvitePending] = useState(false);
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MemberRow | null>(null);
   const [pending, startTransition] = useTransition();
 
   async function handleInvite(event: React.FormEvent) {
@@ -93,6 +103,48 @@ export function UsersManager({
     } finally {
       setInvitePending(false);
     }
+  }
+
+  async function handleResendInvite(member: MemberRow) {
+    setResendingId(member.id);
+    try {
+      const result = await withTimeout(
+        resendUserInviteAction(member.id),
+        MAIL_TIMEOUT_MS + 2_000,
+        "El reenvío tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",
+      );
+      if (!result.ok) {
+        toast.error("No se pudo reenviar la invitación", { description: result.error.message });
+        return;
+      }
+      toast.success(
+        result.data.mode === "recovery"
+          ? `Enlace de acceso enviado a ${member.email ?? member.full_name}`
+          : `Invitación reenviada a ${member.email ?? member.full_name}`,
+      );
+    } catch (error) {
+      toast.error("Error al reenviar", { description: toAppError(error).message });
+    } finally {
+      setResendingId(null);
+    }
+  }
+
+  async function confirmDeleteUser() {
+    if (!deleteTarget) return { ok: true as const };
+    const res = await withTimeout(
+      deleteUserAction(deleteTarget.id),
+      DEFAULT_TIMEOUT_MS,
+      "No se pudo eliminar el usuario a tiempo.",
+    );
+    if (res.ok) {
+      toast.success(
+        res.data.deletedAuthUser
+          ? "Usuario e invitación eliminados por completo"
+          : "Usuario quitado de esta sede",
+      );
+      router.refresh();
+    }
+    return res;
   }
 
   function changeRole(member: MemberRow, next: MemberRole) {
@@ -141,7 +193,7 @@ export function UsersManager({
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight">Usuarios y accesos</h1>
           <p className="text-sm text-muted-foreground">
-            Invitaciones, roles y estados del equipo. El registro público está desactivado.
+            Invitaciones, roles y estados de esta sede. El registro público está desactivado.
           </p>
         </div>
         <Button
@@ -163,71 +215,121 @@ export function UsersManager({
         />
       ) : (
         <div className="kinetic-surface overflow-x-auto rounded-2xl">
-          <table className="w-full min-w-[680px] text-left text-sm">
+          <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-white/[0.07] font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Usuario</th>
+                <th className="px-4 py-3">Acceso</th>
                 <th className="px-4 py-3">Rol</th>
                 <th className="px-4 py-3">Estado</th>
                 <th className="px-4 py-3">Ingreso</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
-              {members.map((member) => (
-                <tr key={member.id} className="transition-colors hover:bg-white/[0.025]">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/12 font-mono text-xs font-bold text-primary">
-                        {getInitials(member.full_name || "U", member.email?.split("@")[0] ?? "")}
-                      </span>
-                      <div>
-                        <p className="font-medium">
-                          {member.full_name || member.email || "Sin nombre"}
-                          {member.user_id === currentUserId ? (
-                            <span className="ml-2 font-mono text-[10px] uppercase text-primary/80">
-                              vos
-                            </span>
-                          ) : null}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{member.email ?? "Sin correo"}</p>
+              {members.map((member) => {
+                const isSelf = member.user_id === currentUserId;
+                const isPendingInvite = member.confirmed === false;
+                return (
+                  <tr key={member.id} className="transition-colors hover:bg-white/[0.025]">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/12 font-mono text-xs font-bold text-primary">
+                          {getInitials(member.full_name || "U", member.email?.split("@")[0] ?? "")}
+                        </span>
+                        <div>
+                          <p className="font-medium">
+                            {member.full_name || member.email || "Sin nombre"}
+                            {isSelf ? (
+                              <span className="ml-2 font-mono text-[10px] uppercase text-primary/80">
+                                vos
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{member.email ?? "Sin correo"}</p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <select
-                      aria-label={`Rol de ${member.email ?? member.full_name}`}
-                      value={member.role}
-                      disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
-                      onChange={(event) => changeRole(member, event.target.value as MemberRole)}
-                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0b0f14] px-2.5 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none disabled:opacity-60"
-                    >
-                      {roles.map((r) => (
-                        <option key={r} value={r}>
-                          {roleLabel(r)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-4 py-3">
-                    <select
-                      aria-label={`Estado de ${member.email ?? member.full_name}`}
-                      value={member.status}
-                      disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
-                      onChange={(event) => changeStatus(member, event.target.value as EntityStatus)}
-                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0b0f14] px-2.5 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none disabled:opacity-60"
-                    >
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s === "active" ? "Activo" : s === "inactive" ? "Inactivo" : "Suspendido"}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {formatDate(member.joined_at)}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3">
+                      {isPendingInvite ? (
+                        <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-300">
+                          Pendiente
+                        </Badge>
+                      ) : (
+                        <Badge variant="default" className="gap-1">
+                          <MailCheck className="size-3" />
+                          Activo
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        aria-label={`Rol de ${member.email ?? member.full_name}`}
+                        value={member.role}
+                        disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
+                        onChange={(event) => changeRole(member, event.target.value as MemberRole)}
+                        className="h-9 rounded-lg border border-white/[0.1] bg-[#0b0f14] px-2.5 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none disabled:opacity-60"
+                      >
+                        {roles.map((r) => (
+                          <option key={r} value={r}>
+                            {roleLabel(r)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        aria-label={`Estado de ${member.email ?? member.full_name}`}
+                        value={member.status}
+                        disabled={pending || (member.role === "super_admin" && !canManageSuperAdmins)}
+                        onChange={(event) => changeStatus(member, event.target.value as EntityStatus)}
+                        className="h-9 rounded-lg border border-white/[0.1] bg-[#0b0f14] px-2.5 text-sm text-foreground focus-visible:border-primary/60 focus-visible:outline-none disabled:opacity-60"
+                      >
+                        {STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {s === "active" ? "Activo" : s === "inactive" ? "Inactivo" : "Suspendido"}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                      {formatDate(member.joined_at)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {!isSelf && member.email ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={resendingId === member.id}
+                            onClick={() => void handleResendInvite(member)}
+                            title="Reenviar invitación o enlace de acceso"
+                          >
+                            {resendingId === member.id ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Send className="size-3.5" />
+                            )}
+                            {isPendingInvite ? "Reenviar" : "Enviar acceso"}
+                          </Button>
+                        ) : null}
+                        {!isSelf && (canManageSuperAdmins || isPendingInvite) ? (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleteTarget(member)}
+                            aria-label={`Eliminar usuario ${member.email ?? member.full_name}`}
+                            title="Eliminar usuario"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -297,6 +399,17 @@ export function UsersManager({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Eliminar usuario"
+        description={`Se quitará a ${deleteTarget?.full_name || deleteTarget?.email || "este usuario"} de la sede. Si no pertenece a ningún otro gimnasio, también se eliminará su cuenta de acceso para que puedas volver a invitarlo.`}
+        confirmLabel="Eliminar"
+        action={confirmDeleteUser}
+      />
     </div>
   );
 }

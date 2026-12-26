@@ -31,6 +31,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/panel", label: "Resumen", group: "Operación", icon: LayoutDashboard, permission: "dashboard:view" },
+  { href: "/turnos", label: "Turnos", group: "Operación", icon: CalendarDays, permission: "training_slots:write" },
   { href: "/asistencia", label: "Asistencia QR", group: "Operación", icon: QrCode, permission: "attendance:scan" },
   {
     href: "/alumnos",
@@ -40,13 +41,6 @@ const NAV_ITEMS: NavItem[] = [
     permission: ["students:read:all", "students:read:assigned"],
   },
   { href: "/membresias", label: "Membresías", group: "Operación", icon: CreditCard, permission: "memberships:manage" },
-  {
-    href: "/turnos",
-    label: "Turnos",
-    group: "Entrenamiento",
-    icon: CalendarDays,
-    permission: "training_slots:write",
-  },
   {
     href: "/rutinas",
     label: "Rutinas",
