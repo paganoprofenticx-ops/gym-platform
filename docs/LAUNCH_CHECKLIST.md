@@ -19,10 +19,11 @@ Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Ch
 | `node scripts/smoke-stage6.mjs` | 23/23 |
 | `node scripts/smoke-turnos.mjs` | 19/19 |
 | `node scripts/e2e-stage7.mjs` | 15/15 (Chromium headless, desktop + móvil) |
+| `node scripts/smoke-profile.mjs` | 19/19 (perfil self-service, saludo nominal, textos y RLS) |
 | `node scripts/audit-security.mjs` | 15/15 |
 | `node scripts/check-readiness.mjs` | diagnóstico sin secretos |
 
-Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al finalizar (`gyms=1`, `alumnos=0`, `sesiones=0`, `slots=0`, `bookings=0`, `push=0`, `media=0`).
+Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al finalizar (`gyms=1`, `alumnos=0`, `sesiones=0`, `bookings=0`, `push=0`, `media=0`, y el conteo de `training_slots`/`trainers`/`profiles` vuelve a su valor base, preservando los horarios y fichas creados manualmente).
 
 ## Configuración manual pendiente (no se puede automatizar de forma segura)
 
@@ -66,4 +67,4 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
 - El E2E encontró y permitió corregir dos defectos reales: validación de selects vacíos en el formulario de turnos y superposición de la barra de navegación inferior móvil sobre el botón de reserva (`pb-28` en `/mi`).
 - Se sincronizó `PAGE_CACHE_NAME` (`kinetic-pages-v7`) con `VERSION` en `public/sw.js` para que el logout borre efectivamente el HTML privado cacheado.
 - Next.js 16 reemplaza `Vary` en respuestas RSC dinámicas; la protección efectiva contra caché compartida es `Cache-Control: private, no-store` más `X-Kinetic-Private: 1`, aplicados por `src/proxy.ts` y verificados por E2E.
-- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0019_training_slots.sql`.
+- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0020_profile_self_service.sql` (solo agrega política RLS y actualiza la función trigger, sin cambios de columnas).

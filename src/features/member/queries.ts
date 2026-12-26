@@ -42,6 +42,7 @@ export type MemberRoutineDay = {
 export type MemberHomeData = {
   gymId: string;
   userId: string;
+  displayName: string;
   student: { id: string; first_name: string; last_name: string; status: EntityStatus } | null;
   routine: {
     id: string;
@@ -150,6 +151,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
 
   const [
     { data: studentRow },
+    { data: profileRow },
     { data: routineRow },
     { data: exerciseRows },
     { data: membershipRow },
@@ -164,6 +166,11 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .from("students")
       .select("id, first_name, last_name, status")
       .eq("user_id", context.userId)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", context.userId)
       .maybeSingle(),
     supabase
       .from("routines")
@@ -379,9 +386,14 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
   );
   const planNames = new Map((planNameRowsRes.data ?? []).map((p) => [p.id, p.name]));
 
+  const profileFirstName = (profileRow?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0];
+  const displayName =
+    studentRow?.first_name?.trim() || profileFirstName || context.email?.split("@")[0] || "atleta";
+
   return {
     gymId: context.gymId,
     userId: context.userId,
+    displayName,
     student: studentRow
       ? {
           id: studentRow.id,

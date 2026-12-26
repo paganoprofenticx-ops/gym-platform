@@ -117,8 +117,13 @@ let planId;
 let membershipIds = [];
 let slotIds = [];
 let bookingIds = [];
+let baselineSlots = 0;
 
 try {
+  const { count: initialSlots } = await admin
+    .from("training_slots")
+    .select("id", { count: "exact", head: true });
+  baselineSlots = initialSlots ?? 0;
   const { data: gym, error: gymError } = await admin.from("gyms").select("id").limit(1).maybeSingle();
   if (gymError) throw gymError;
   if (!gym) throw new Error("No hay gimnasios en la BD para el smoke");
@@ -391,8 +396,11 @@ try {
   ]);
   check(
     "Limpieza: BD sin datos de prueba de turnos",
-    gyms.count === 1 && slots.count === 0 && bookings.count === 0 && students.count === 0,
-    `gyms=${gyms.count} slots=${slots.count} bookings=${bookings.count} alumnos=${students.count}`,
+    gyms.count === 1 &&
+      slots.count === baselineSlots &&
+      bookings.count === 0 &&
+      students.count === 0,
+    `gyms=${gyms.count} slots=${slots.count} (base=${baselineSlots}) bookings=${bookings.count} alumnos=${students.count}`,
   );
   console.log(`\nResultado: ${passed}/${total} verificaciones OK`);
   if (passed !== total) process.exitCode = 1;

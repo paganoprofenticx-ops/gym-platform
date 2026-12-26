@@ -100,7 +100,7 @@ export function MemberSpace({
             Mi espacio
           </p>
           <h1 className="font-display text-2xl font-bold tracking-tight">
-            Hola, {data.student?.first_name ?? "atleta"}
+            Hola, {data.displayName}
           </h1>
           <p className="text-xs text-muted-foreground">Todo listo para superar tu marca hoy.</p>
         </div>

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { UserRound } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
-import { CommandPalette } from "@/components/shared/command-palette";
 import { SignOutButton } from "@/components/shared/sign-out-button";
 import { DashboardNav } from "@/features/dashboard/components/nav";
 import { Badge } from "@/components/ui/badge";
@@ -11,11 +12,34 @@ import { createClient } from "@/lib/supabase/server";
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("super_admin", "admin", "trainer");
   const supabase = await createClient();
-  const { data: gym } = await supabase
-    .from("gyms")
-    .select("name")
-    .eq("id", context.gymId)
-    .maybeSingle();
+  const [
+    { data: gym },
+    { data: profile },
+    { data: trainer },
+  ] = await Promise.all([
+    supabase
+      .from("gyms")
+      .select("name")
+      .eq("id", context.gymId)
+      .maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", context.userId)
+      .maybeSingle(),
+    supabase
+      .from("trainers")
+      .select("first_name")
+      .eq("user_id", context.userId)
+      .eq("gym_id", context.gymId)
+      .maybeSingle(),
+  ]);
+
+  const displayName =
+    trainer?.first_name?.trim() ||
+    (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0] ||
+    context.email?.split("@")[0] ||
+    "equipo";
 
   return (
     <div className="flex min-h-dvh">
@@ -23,21 +47,30 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         <div className="space-y-6 overflow-y-auto pr-1">
           <Brand />
 
-          <div className="space-y-2.5">
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
-              <div className="flex items-center gap-2">
-                <span className="size-1.5 shrink-0 rounded-full bg-primary animate-kinetic-pulse" />
-                <p className="truncate font-display text-sm font-semibold">{gym?.name ?? "Gimnasio"}</p>
-              </div>
-              <Badge className="mt-2">{roleLabel(context.role)}</Badge>
+          <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
+            <div className="flex items-center gap-2">
+              <span className="size-1.5 shrink-0 rounded-full bg-primary animate-kinetic-pulse" />
+              <p className="truncate font-display text-sm font-semibold">{gym?.name ?? "Gimnasio"}</p>
             </div>
-            <CommandPalette role={context.role} />
+            <div className="mt-2 flex items-center gap-2">
+              <Badge>{roleLabel(context.role)}</Badge>
+              <span className="truncate text-xs text-muted-foreground" title={displayName}>
+                {displayName}
+              </span>
+            </div>
           </div>
 
           <DashboardNav role={context.role} />
         </div>
 
         <div className="space-y-3 border-t border-white/[0.06] pt-4">
+          <Link
+            href="/perfil"
+            className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+          >
+            <UserRound className="size-4 shrink-0" />
+            <span className="truncate">Mi perfil</span>
+          </Link>
           <p className="truncate font-mono text-[11px] text-muted-foreground" title={context.email ?? undefined}>
             {context.email}
           </p>
@@ -50,6 +83,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <div className="flex h-14 items-center justify-between px-4">
             <Brand compact />
             <div className="flex items-center gap-2">
+              <Link
+                href="/perfil"
+                aria-label="Mi perfil"
+                className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+              >
+                <UserRound className="size-4" />
+              </Link>
               <Badge>{roleLabel(context.role)}</Badge>
               <SignOutButton compact />
             </div>

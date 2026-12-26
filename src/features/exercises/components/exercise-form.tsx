@@ -141,10 +141,10 @@ export function ExerciseForm({
                 onValueChange={(value) => setValue("category_id", value === NONE ? "" : value)}
               >
                 <SelectTrigger id="category_id">
-                  <SelectValue placeholder="Sin categorÃ­a" />
+                  <SelectValue placeholder="Sin categoría" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Sin categorÃ­a</SelectItem>
+                  <SelectItem value={NONE}>Sin categoría</SelectItem>
                   {categories.map((category) => (
                     <SelectItem key={category.id} value={category.id}>
                       {category.name}
@@ -155,9 +155,9 @@ export function ExerciseForm({
               </Select>
             </FormField>
             <FormField label="Músculo principal" htmlFor="primary_muscle" error={errors.primary_muscle?.message}>
-              <Input id="primary_muscle" placeholder="Pecho, Espalda, CuÃ¡driceps..." {...register("primary_muscle")} />
+              <Input id="primary_muscle" placeholder="Pecho, Espalda, Cuádriceps..." {...register("primary_muscle")} />
             </FormField>
-            <FormField label="MÃºsculos secundarios" htmlFor="secondary_muscles" hint="Separados por comas">
+            <FormField label="Músculos secundarios" htmlFor="secondary_muscles" hint="Separados por comas">
               <Input id="secondary_muscles" {...register("secondary_muscles_text")} />
             </FormField>
             <FormField label="Tipo" htmlFor="exercise_type" error={errors.exercise_type?.message}>

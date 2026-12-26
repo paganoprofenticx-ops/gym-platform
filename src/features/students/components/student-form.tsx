@@ -124,7 +124,7 @@ export function StudentForm({
         <DialogHeader>
           <DialogTitle>{student ? "Editar alumno" : "Nuevo alumno"}</DialogTitle>
           <DialogDescription>
-            Los datos se guardan en el gimnasio activo y quedan sujetos a polÃ­ticas RLS.
+            Los datos se guardan en el gimnasio activo y quedan sujetos a políticas RLS.
           </DialogDescription>
         </DialogHeader>
 
@@ -144,10 +144,10 @@ export function StudentForm({
             <FormField label="Fecha de nacimiento" htmlFor="birth_date" error={errors.birth_date?.message}>
               <Input id="birth_date" type="date" {...register("birth_date")} />
             </FormField>
-            <FormField label="TelÃ©fono" htmlFor="phone" error={errors.phone?.message}>
+            <FormField label="Teléfono" htmlFor="phone" error={errors.phone?.message}>
               <Input id="phone" type="tel" placeholder="+54 9 11 ..." {...register("phone")} />
             </FormField>
-            <FormField label="Correo electrÃ³nico" htmlFor="email" error={errors.email?.message}>
+            <FormField label="Correo electrónico" htmlFor="email" error={errors.email?.message}>
               <Input id="email" type="email" {...register("email")} />
             </FormField>
             <FormField label="Entrenador asignado" htmlFor="trainer_id" error={errors.trainer_id?.message}>
@@ -208,7 +208,7 @@ export function StudentForm({
             </FormField>
           </div>
 
-          <FormField label="DirecciÃ³n" htmlFor="address" error={errors.address?.message}>
+          <FormField label="Dirección" htmlFor="address" error={errors.address?.message}>
             <Input id="address" {...register("address")} />
           </FormField>
           <FormField label="Notas internas" htmlFor="notes" error={errors.notes?.message}>

@@ -79,8 +79,15 @@ export default async function PanelPage() {
   const context = await requireRole("admin", "trainer");
   const supabase = await createClient();
 
-  const [{ data: gym }, studentsCount, routinesCount] = await Promise.all([
+  const [{ data: gym }, { data: profile }, { data: trainer }, studentsCount, routinesCount] = await Promise.all([
     supabase.from("gyms").select("name").eq("id", context.gymId).maybeSingle(),
+    supabase.from("profiles").select("full_name").eq("id", context.userId).maybeSingle(),
+    supabase
+      .from("trainers")
+      .select("first_name")
+      .eq("user_id", context.userId)
+      .eq("gym_id", context.gymId)
+      .maybeSingle(),
     supabase
       .from("students")
       .select("id", { count: "exact", head: true })
@@ -92,6 +99,12 @@ export default async function PanelPage() {
       .eq("gym_id", context.gymId)
       .eq("status", "published"),
   ]);
+
+  const displayName =
+    trainer?.first_name?.trim() ||
+    (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0] ||
+    context.email?.split("@")[0] ||
+    "equipo";
 
   let expiredCount = 0;
   let expiringCount = 0;
@@ -242,12 +255,9 @@ export default async function PanelPage() {
             <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
               {gym?.name ?? "Gimnasio"}
             </h1>
+            <p className="text-sm font-medium text-foreground/85">Hola, {displayName}.</p>
             <p className="max-w-xl text-sm text-muted-foreground">
-              Supervisá rendimiento, membresías y seguridad en tiempo real. Usá{" "}
-              <kbd className="rounded border border-white/[0.12] bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                ⌘K
-              </kbd>{" "}
-              para saltar a cualquier módulo.
+              Supervisá rendimiento, membresías y seguridad en tiempo real.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

@@ -55,7 +55,7 @@ export function CategoryForm({
       setServerError(result.error.message);
       return;
     }
-    toast.success(category ? "CategorÃ­a actualizada" : "CategorÃ­a creada");
+    toast.success(category ? "Categoría actualizada" : "Categoría creada");
     onOpenChange(false);
     router.refresh();
   }
@@ -64,15 +64,15 @@ export function CategoryForm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{category ? "Editar categorÃ­a" : "Nueva categorÃ­a"}</DialogTitle>
-          <DialogDescription>OrganizÃ¡ la biblioteca de ejercicios del gimnasio.</DialogDescription>
+          <DialogTitle>{category ? "Editar categoría" : "Nueva categoría"}</DialogTitle>
+          <DialogDescription>Organizá la biblioteca de ejercicios del gimnasio.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           {serverError ? <p className="text-sm text-destructive" role="alert">{serverError}</p> : null}
           <FormField label="Nombre" htmlFor="category_name" error={errors.name?.message}>
             <Input id="category_name" {...register("name")} />
           </FormField>
-          <FormField label="Ãcono" htmlFor="category_icon" error={errors.icon?.message}>
+          <FormField label="Ícono" htmlFor="category_icon" error={errors.icon?.message}>
             <Input id="category_icon" placeholder="dumbbell, heart, activity..." {...register("icon")} />
           </FormField>
           <FormField label="Orden" htmlFor="sort_order" error={errors.sort_order?.message}>

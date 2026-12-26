@@ -119,7 +119,7 @@ function TrainerFormContent({
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{trainer ? "Editar entrenador" : "Nuevo entrenador"}</DialogTitle>
-          <DialogDescription>Alta y vinculaciÃ³n con el equipo del gimnasio.</DialogDescription>
+          <DialogDescription>Alta y vinculación con el equipo del gimnasio.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -135,10 +135,10 @@ function TrainerFormContent({
             <FormField label="DNI" htmlFor="dni" error={errors.dni?.message}>
               <Input id="dni" inputMode="numeric" {...register("dni")} />
             </FormField>
-            <FormField label="TelÃ©fono" htmlFor="phone" error={errors.phone?.message}>
+            <FormField label="Teléfono" htmlFor="phone" error={errors.phone?.message}>
               <Input id="phone" type="tel" {...register("phone")} />
             </FormField>
-            <FormField label="Correo electrÃ³nico" htmlFor="email" error={errors.email?.message}>
+            <FormField label="Correo electrónico" htmlFor="email" error={errors.email?.message}>
               <Input id="email" type="email" {...register("email")} />
             </FormField>
             <FormField label="Fecha de ingreso" htmlFor="hired_at" error={errors.hired_at?.message}>

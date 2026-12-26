@@ -74,9 +74,14 @@ let studentId;
 let planId;
 let membershipId;
 let slotIds = [];
+let baselineSlots = 0;
 
 try {
   if (!existsSync(browserPath)) throw new Error(`No se encontró Chromium en ${browserPath}`);
+  const { count: initialSlots } = await admin
+    .from("training_slots")
+    .select("id", { count: "exact", head: true });
+  baselineSlots = initialSlots ?? 0;
   const { data: gym } = await admin.from("gyms").select("id").limit(1).maybeSingle();
   if (!gym) throw new Error("No hay gimnasio en la BD");
   gymId = gym.id;
@@ -319,8 +324,11 @@ try {
     admin.from("students").select("id", { count: "exact", head: true }),
   ]);
   check("Limpieza after E2E: BD sin datos de prueba",
-    gyms.count === 1 && slots.count === 0 && bookings.count === 0 && students.count === 0,
-    `gyms=${gyms.count} slots=${slots.count} bookings=${bookings.count} alumnos=${students.count}`);
+    gyms.count === 1 &&
+      slots.count === baselineSlots &&
+      bookings.count === 0 &&
+      students.count === 0,
+    `gyms=${gyms.count} slots=${slots.count} (base=${baselineSlots}) bookings=${bookings.count} alumnos=${students.count}`);
   console.log(`\nResultado: ${passed}/${total} verificaciones OK`);
   if (passed !== total) process.exitCode = 1;
 }
