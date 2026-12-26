@@ -265,6 +265,21 @@ try {
   await studentPage.waitForURL((u) => u.pathname === "/mi", { timeout: 30_000 });
   check("Alumno accede a /mi tras iniciar sesión en el navegador", true);
 
+  const navLayout = await studentPage.evaluate(async () => {
+    const nav = document.querySelector('nav[aria-label="Navegación del alumno"]');
+    const buttons = [...nav.querySelectorAll("button")];
+    const tops = buttons.map((b) => Math.round(b.getBoundingClientRect().top));
+    const before = Math.round(nav.getBoundingClientRect().top);
+    window.scrollTo(0, 200);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const after = Math.round(nav.getBoundingClientRect().top);
+    window.scrollTo(0, 0);
+    return { count: buttons.length, sameRow: new Set(tops).size === 1, fixed: before === after };
+  });
+  check("Barra inferior de /mi: 6 botones en una fila y fija al hacer scroll",
+    navLayout.count === 6 && navLayout.sameRow && navLayout.fixed,
+    JSON.stringify(navLayout));
+
   await studentPage.getByRole("button", { name: "Turnos" }).click();
   await studentPage.getByText("Reservá tu lugar").waitFor({ timeout: 15_000 });
   await studentPage.getByRole("tab").first().click();

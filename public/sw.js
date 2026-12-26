@@ -5,9 +5,12 @@
  *   Nunca se cachean respuestas /api/.
  * - Web Push: muestra notificación y abre la app en el destino indicado.
  */
-const VERSION = "kinetic-v7";
+// Subir la versión en cada deploy invalida los caches estáticos/de página
+// (evita servir CSS o HTML viejos a PWA y navegadores con Service Worker).
+const VERSION = "kinetic-v8";
+const CACHE_NUM = VERSION.replace("kinetic-v", "");
 const STATIC_CACHE = `kinetic-static-${VERSION}`;
-const PAGE_CACHE = `kinetic-pages-${VERSION}`;
+const PAGE_CACHE = `kinetic-pages-v${CACHE_NUM}`;
 const SHELL_CACHE = `kinetic-shell-${VERSION}`;
 
 const PRECACHE = [

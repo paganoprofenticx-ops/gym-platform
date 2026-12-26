@@ -147,7 +147,21 @@ h1, h2, h3, .font-display {
 }
 
 .animate-kinetic-rise {
-  animation: kinetic-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* backwards (no both): al terminar no deja transform aplicado, para no
+     convertir al contenedor en referente de elementos position: fixed. */
+  animation: kinetic-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Barra inferior del espacio de alumno: 6 botones en una sola fila,
+   con ancho idéntico y sin depender de utilidades de grid compiladas. */
+.kinetic-member-nav {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+}
+.kinetic-member-nav > button {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* Scrollbar sutil */

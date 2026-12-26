@@ -1,7 +1,7 @@
 "use client";
 
 // Debe coincidir con VERSION en public/sw.js.
-export const PAGE_CACHE_NAME = "kinetic-pages-v7";
+export const PAGE_CACHE_NAME = "kinetic-pages-v8";
 
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;

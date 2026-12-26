@@ -18,7 +18,7 @@ Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Ch
 | `node scripts/smoke-stage5.mjs` | 27/27 |
 | `node scripts/smoke-stage6.mjs` | 23/23 |
 | `node scripts/smoke-turnos.mjs` | 19/19 |
-| `node scripts/e2e-stage7.mjs` | 15/15 (Chromium headless, desktop + móvil) |
+| `node scripts/e2e-stage7.mjs` | 16/16 (Chromium headless, desktop + móvil; incluye barra inferior de `/mi`) |
 | `node scripts/smoke-profile.mjs` | 19/19 (perfil self-service, saludo nominal, textos y RLS) |
 | `node scripts/audit-security.mjs` | 15/15 |
 | `node scripts/check-readiness.mjs` | diagnóstico sin secretos |
