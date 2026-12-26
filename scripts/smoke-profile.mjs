@@ -149,7 +149,7 @@ try {
   });
   if (trainerErr) throw trainerErr;
 
-  const { data: students, error: studentErr } = await admin
+  const { error: studentErr } = await admin
     .from("students")
     .insert([
       {

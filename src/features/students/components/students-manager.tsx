@@ -155,7 +155,7 @@ export function StudentsManager({
                           </Button>
                           <Button
                             variant="ghost"
-                            size="icon"
+                            size="sm"
                             aria-label={`Cambiar estado de ${student.first_name}`}
                             title={student.status === "active" ? "Desactivar" : "Activar"}
                             disabled={pendingStatus}
