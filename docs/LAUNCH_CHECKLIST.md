@@ -45,10 +45,11 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
 
 4. **SMTP y plantillas de correo en Supabase**
    - Configurar un proveedor SMTP en Supabase → **Project Settings → Auth → SMTP Settings** para que lleguen invitaciones, magic links y recuperación de contraseña.
-   - En **Authentication → Templates** reemplazar el link de las 3 plantillas por `token_hash` (si se deja `{{ .ConfirmationURL }}`, el link usa un `code` PKCE sin verificador en el navegador del invitado y cae a `/login?error=auth`):
+   - En **Authentication → Templates** se recomienda reemplazar el link de las 3 plantillas por `token_hash` (funciona en cualquier navegador/dispositivo, sin estado PKCE):
      - **Invite user**: `<a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=invite&next=/reset-password">Aceptar invitación</a>`
      - **Recovery**: `<a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password">Definir nueva contraseña</a>`
      - **Magic Link**: `<a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=magiclink&next=/">Ingresar a KINETIC</a>`
+   - Si se deja la plantilla por defecto `{{ .ConfirmationURL }}`, los correos generados por la app (invitaciones y recuperaciones) se envían sin PKCE y `/api/auth/hash-callback` consume los tokens del fragmento `#access_token`, por lo que también funcionan al abrirse desde otro dispositivo.
    - `Site URL` debe ser exactamente el origen de la app (punto 1); el callback valida el origen y la ruta `next`.
    - Con esto, la invitación abre directamente «Definí tu contraseña» en un solo clic, y `/login` ofrece además «Enviarme un enlace de acceso (sin contraseña)» (`shouldCreateUser: false`, sin registro público).
    - El alta directa del dueño desde `/gimnasios` no depende de SMTP, pero las invitaciones y magic links sí.

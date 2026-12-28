@@ -7,6 +7,7 @@ const PUBLIC_PATHS = [
   "/forgot-password",
   "/reset-password",
   "/api/auth/callback",
+  "/api/auth/hash-callback",
   "/auth/callback",
   "/api/webhooks",
   "/api/push",

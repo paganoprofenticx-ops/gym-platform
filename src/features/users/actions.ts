@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createAuthMailerClient } from "@/lib/supabase/mailer";
 import { logSystemAudit } from "@/lib/audit";
 import { requireActionPermission } from "@/lib/auth/guards";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
@@ -178,10 +179,12 @@ export async function resendUserInviteAction(memberId: string): Promise<ActionRe
     if (inviteError) {
       // Si el usuario ya figura registrado/confirmado en Auth pero su link venció o necesita clave,
       // enviamos un enlace de recuperación para que pueda definir su contraseña e ingresar.
-      if (/already been registered|already exists/i.test(inviteError.message ?? "")) {
+      // Usamos el cliente sin PKCE: si el enlace se generase con `code_challenge`, el
+      // `code_verifier` quedaría en el navegador del admin y el invitado no podría abrirlo.
+      if (/already been registered|already exists|email_exists/i.test(inviteError.message ?? "")) {
         mode = "recovery";
         const { error: resetError } = await withTimeout(
-          supabase.auth.resetPasswordForEmail(email, {
+          createAuthMailerClient().auth.resetPasswordForEmail(email, {
             redirectTo: `${appUrl}/api/auth/callback?next=/reset-password&type=recovery`,
           }),
           MAIL_TIMEOUT_MS,

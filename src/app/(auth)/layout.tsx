@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ShieldCheck, WifiOff, Zap } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
+import { AuthHashHandler } from "@/features/auth/components/auth-hash-handler";
 
 const PILLARS = [
   {
@@ -23,6 +24,7 @@ const PILLARS = [
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative min-h-dvh overflow-hidden">
+      <AuthHashHandler />
       <div aria-hidden="true" className="kinetic-grid-bg pointer-events-none absolute inset-0 opacity-60" />
       <div
         aria-hidden="true"

@@ -1,82 +1,52 @@
 import { NextResponse } from "next/server";
-import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { logSystemAudit } from "@/lib/audit";
-import { getTrustedAppOrigin, sanitizeRedirectPath } from "@/lib/security";
-
-const OTP_TYPES = new Set<EmailOtpType>([
-  "signup",
-  "invite",
-  "recovery",
-  "email_change",
-  "email",
-]);
+import { getTrustedAppOrigin } from "@/lib/security";
+import { completeAuthSignIn, parseOtpType, verifyOtpByHash } from "@/lib/auth/callback";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const trustedOrigin = getTrustedAppOrigin(origin);
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
-  const rawType = searchParams.get("type");
-  const type = OTP_TYPES.has(rawType as EmailOtpType) ? (rawType as EmailOtpType) : null;
+  const type = parseOtpType(searchParams.get("type"));
   const next = searchParams.get("next");
 
-  if (code || (tokenHash && type)) {
+  const fail = (reason: "auth" | "not_invited") =>
+    NextResponse.redirect(`${trustedOrigin}/login?error=${reason}`);
+
+  if (code || tokenHash) {
     const supabase = await createClient();
-    const { data, error } = code
-      ? await supabase.auth.exchangeCodeForSession(code)
-      : await supabase.auth.verifyOtp({ token_hash: tokenHash ?? "", type: type ?? "email" });
+    let verifiedUserId: string | null = null;
+    let via = "otp";
 
-    if (!error && data.user) {
-      const admin = createAdminClient();
-
-      // Verificación estricta: todo usuario debe tener una membresía asignada
-      // en `gym_members` (invitación previa por un admin/super_admin).
-      const { data: memberships } = await admin
-        .from("gym_members")
-        .select("gym_id, role, status")
-        .eq("user_id", data.user.id);
-
-      const activeMemberships = (memberships ?? []).filter((m) => m.status === "active");
-      if (activeMemberships.length === 0) {
-        await supabase.auth.signOut();
-        // Si no tiene ninguna membresía (ej. autoprovisionado por OAuth sin invitación),
-        // limpiamos el usuario huérfano para mantener bloqueado el registro público.
-        if ((memberships ?? []).length === 0) {
-          await admin.auth.admin.deleteUser(data.user.id).catch(() => undefined);
-        }
-        return NextResponse.redirect(`${trustedOrigin}/login?error=not_invited`);
+    if (code) {
+      // PKCE iniciado en el navegador (OAuth o flujos con verificador disponible).
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error && data.user) {
+        verifiedUserId = data.user.id;
+        via = "oauth_or_pkce";
       }
+    }
 
-      // Aseguramos que tenga un gimnasio activo asignado en `user_active_gym`.
-      const { data: activeGym } = await admin
-        .from("user_active_gym")
-        .select("gym_id")
-        .eq("user_id", data.user.id)
-        .maybeSingle();
-
-      const resolvedGymId = activeGym?.gym_id ?? activeMemberships[0]!.gym_id;
-      if (!activeGym) {
-        await admin
-          .from("user_active_gym")
-          .upsert({ user_id: data.user.id, gym_id: resolvedGymId }, { onConflict: "user_id" });
+    // token_hash + verifyOtp funciona en cualquier navegador/dispositivo y sin
+    // verificador PKCE (necesario para invitaciones y recuperaciones creadas en el servidor).
+    if (!verifiedUserId && (tokenHash || code)) {
+      const result = await verifyOtpByHash(supabase, tokenHash ?? code!, type);
+      if (!result.error && result.data?.user) {
+        verifiedUserId = result.data.user.id;
+        via = result.matchedType ? `otp_${result.matchedType}` : "otp";
       }
+    }
 
-      await logSystemAudit({
-        gymId: resolvedGymId,
-        actorUserId: data.user.id,
-        action: "login",
-        entityType: "auth.session",
-        entityId: data.user.id,
-        details: { via: code ? "oauth_or_pkce" : `otp_${type}` },
-      });
-
-      const safeNext = sanitizeRedirectPath(next, "/");
-      const target = type === "invite" || type === "recovery" ? "/reset-password" : safeNext;
-      return NextResponse.redirect(`${trustedOrigin}${target}`);
+    if (verifiedUserId) {
+      const result = await completeAuthSignIn({ type, next, via, userId: verifiedUserId });
+      if (result.ok) return NextResponse.redirect(`${trustedOrigin}${result.target}`);
+      return fail(result.reason);
     }
   }
 
-  return NextResponse.redirect(`${trustedOrigin}/login?error=auth`);
+  // Si el correo usó la plantilla por defecto de Supabase, los tokens llegan en
+  // el fragmento `#access_token` (el servidor no lo recibe). El manejador cliente
+  // en el layout de auth los reenvía a /api/auth/hash-callback.
+  return fail("auth");
 }

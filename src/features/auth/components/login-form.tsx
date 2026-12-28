@@ -64,6 +64,14 @@ export function LoginForm({
     void clearPrivatePageCache();
   }, []);
 
+  // Si el enlace trae tokens en #access_token, el manejador de hash los está
+  // validando; no mostramos el aviso de "enlace inválido" mientras se procesa.
+  useEffect(() => {
+    const clearError = () => setFormError(null);
+    window.addEventListener("kinetic:auth-hash-detected", clearError);
+    return () => window.removeEventListener("kinetic:auth-hash-detected", clearError);
+  }, []);
+
   const {
     register,
     handleSubmit,

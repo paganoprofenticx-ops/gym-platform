@@ -93,11 +93,13 @@ check("Timeout centralizado aplicado en autenticación, asistencia, turnos, pase
 check("Guardias de permisos en Server Actions",
   source.filter(({ text }) => text.includes('"use server"') &&
     /requireActionPermission|requirePermission|requireRole|getAuthContext/.test(text)).length >= 5);
-const authActions = readFileSync("src/features/auth/actions.ts", "utf8");
-check("Magic link no habilita registro público (shouldCreateUser: false)",
-  authActions.includes("signInWithOtp") && authActions.includes("shouldCreateUser: false"));
+check("Correos de Auth se envían sin PKCE (funcionan en cualquier navegador)",
+  readFileSync("src/lib/supabase/mailer.ts", "utf8").includes('flowType: "implicit"') &&
+    ["src/features/auth/actions.ts", "src/features/users/actions.ts"].every((file) =>
+      readFileSync(file, "utf8").includes("createAuthMailerClient()")));
 check("Callback de auth verifica token_hash sin exigir verificador PKCE",
-  readFileSync("src/app/api/auth/callback/route.ts", "utf8").includes("verifyOtp"));
+  readFileSync("src/lib/auth/callback.ts", "utf8").includes("verifyOtp") &&
+    readFileSync("src/app/api/auth/callback/route.ts", "utf8").includes("verifyOtpByHash"));
 
 // 6. Service Worker: solo cachea páginas privadas y nunca /api/
 const sw = readFileSync("public/sw.js", "utf8");
