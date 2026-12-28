@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { MediaPreview } from "@/features/exercises/components/media-preview";
-import { createClient } from "@/lib/supabase/browser";
 import {
   EXERCISE_MEDIA_MAX_BYTES,
   EXERCISE_MEDIA_MIME_TYPES,
@@ -40,6 +39,8 @@ export function ExerciseMediaUpload({
     const path = `${gymId}/exercises/${crypto.randomUUID()}.${extension}`;
     setUploading(true);
     try {
+      // @supabase/ssr pesa ~275 KB en cliente: solo se carga al subir un archivo.
+      const { createClient } = await import("@/lib/supabase/browser");
       const supabase = createClient();
       const { error } = await supabase.storage
         .from("exercise-media")

@@ -2,6 +2,21 @@
 
 Fecha: 2026-12-28 · Alcance: latencia de navegación (cambio de pantalla) en Next.js + Supabase remoto.
 
+## Estado de ejecución (2026-12-28)
+
+**Fase 1 aplicada + quick wins sin migraciones:**
+- `src/proxy.ts`: `getSession()` local en vez de `getUser()`; se omiten `/api/*` y prefetch RSC (`shouldSkipSessionCheck`), manteniendo `getUser()` en `getAuthContext()` y Server Actions.
+- `src/lib/auth/guards.ts`: `cache()` de React + `Promise.all` de `current_gym_id`, `is_super_admin` y `gym_members`.
+- `prefetch={false}` en `DashboardNav` y enlaces de perfil en layouts.
+- `public/sw.js`: `cache.put()` en `event.waitUntil()`, caché `kinetic-v9` sincronizada con `src/lib/pwa/client.ts`.
+- `loading.tsx` en `(dashboard)` y `(member)`.
+- Quick wins: `getDashboardIdentity()` cacheado compartido layout↔`/panel` (elimina 3 queries duplicadas), `/panel` deja de consultar `payments` dos veces con ventanas solapadas, `/usuarios` paraleliza `listUsers` con `gym_members`, `signInAction` devuelve `/panel` o `/mi` (elimina el ciclo extra por `/`), Recharts y `@supabase/ssr` en cliente cargados bajo demanda, `optimizePackageImports`.
+- Resultado estimado por navegación: `/panel` 25 → ~15 llamadas y ~12 → ~6 rondas; `/mi` ~32 → ~18; `/perfil` 19 → ~7; 0 llamadas de auth en prefetch del menú.
+- Bundles first-load: `/panel` 984 → **578 KB** (-41%), `/ejercicios` 1108 → **851 KB** (-23%).
+- Verificación: `typecheck`, `lint`, `npm test` (63/63), `build`, `audit-security` (17/17), `/api/access-pass` anónimo → 401 sin pasar por Auth del proxy.
+
+**Pendiente (requiere migración o cambios de mayor riesgo):** Fase 2.1 (`auth_context()`), 2.2 parcial (ya resuelta vía `cache()`), 2.3 (`/mi`), 2.5 (`last_sign_in_at` en `profiles`), 2.6 (`routines/queries.ts` escaneo global), Fase 3.2–3.6.
+
 ## 1. Diagnóstico
 
 ### Medición de red (desde este entorno hacia el proyecto remoto)

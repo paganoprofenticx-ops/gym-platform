@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { MemberRole } from "@/types/database";
 import { createClient } from "@/lib/supabase/server";
@@ -11,8 +12,12 @@ export type AuthContext = {
   role: MemberRole;
 };
 
-/** Resuelve sesión, gimnasio activo y rol desde la base de datos (nunca desde el JWT). */
-export async function getAuthContext(): Promise<AuthContext | null> {
+/**
+ * Resuelve sesión, gimnasio activo y rol desde la base de datos (nunca desde el JWT).
+ * `cache()` dedupe la resolución dentro de un mismo request (layout + página +
+ * componentes): sin él, cada navegación repetía 4 llamadas a Supabase 2–3 veces.
+ */
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -20,27 +25,32 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   } = await supabase.auth.getUser();
   if (userError || !user) return null;
 
-  const { data: gymId, error: gymError } = await supabase.rpc("current_gym_id");
+  // Las tres consultas dependen solo de la sesión (auth.uid() en RLS), así que
+  // pueden ejecutarse en paralelo en una sola ronda de red.
+  const [{ data: gymId, error: gymError }, { data: isSuperAdmin }, { data: memberships, error: roleError }] =
+    await Promise.all([
+      supabase.rpc("current_gym_id"),
+      supabase.rpc("is_super_admin"),
+      supabase
+        .from("gym_members")
+        .select("gym_id, role")
+        .eq("user_id", user.id)
+        .eq("status", "active"),
+    ]);
+
   if (gymError || !gymId) return null;
 
   // El rol de plataforma se resuelve desde cualquier gimnasio con membresía
   // super_admin activa; nunca desde user_metadata del JWT.
-  const { data: isSuperAdmin } = await supabase.rpc("is_super_admin");
   if (isSuperAdmin === true) {
     return { userId: user.id, email: user.email ?? null, gymId, role: "super_admin" };
   }
 
-  const { data: role, error: roleError } = await supabase
-    .from("gym_members")
-    .select("role")
-    .eq("gym_id", gymId)
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .maybeSingle();
+  const role = memberships?.find((member) => member.gym_id === gymId)?.role;
   if (roleError || !role) return null;
 
-  return { userId: user.id, email: user.email ?? null, gymId, role: role.role };
-}
+  return { userId: user.id, email: user.email ?? null, gymId, role };
+});
 
 export async function requireAuth(): Promise<AuthContext> {
   const context = await getAuthContext();

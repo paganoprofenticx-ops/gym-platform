@@ -15,6 +15,18 @@ const PUBLIC_PATHS = [
   "/sw.js",
 ];
 
+/** Rutas que validan la sesión por su cuenta o peticiones de prefetch RSC. */
+export function shouldSkipSessionCheck(
+  pathname: string,
+  headers: { get(name: string): string | null },
+): boolean {
+  return (
+    pathname.startsWith("/api/") ||
+    headers.get("next-router-prefetch") === "1" ||
+    headers.get("purpose") === "prefetch"
+  );
+}
+
 function resolveSupabaseOrigin(): string | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   if (!url) return null;
@@ -53,17 +65,27 @@ export async function proxy(request: NextRequest) {
   });
   response.headers.set("Content-Security-Policy", csp);
 
-  const supabase = createMiddlewareClient(request, response);
-
-  // getUser() valida y refresca el token con Supabase en cada navegación.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
+
+  // Los endpoints /api/* validan la sesión en su propio handler y las peticiones
+  // de prefetch no renderizan datos privados: evitar el chequeo de sesión aquí
+  // quita viajes innecesarios a Supabase en segundo plano.
+  const skipSessionCheck = shouldSkipSessionCheck(pathname, request.headers);
+
+  let user = null;
+  if (!skipSessionCheck) {
+    const supabase = createMiddlewareClient(request, response);
+    // getSession() valida el JWT firmado localmente (sin HTTP a GoTrue en cada
+    // navegación) y refresca el token solo si venció. La validación contra el
+    // servidor de Auth se mantiene en getAuthContext() para páginas y acciones.
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    user = session?.user ?? null;
+  }
 
   // Las páginas privadas varían por sesión; el Service Worker solo las guarda
   // en caché offline cuando este header está presente (evita fuga entre usuarios).
@@ -74,7 +96,9 @@ export async function proxy(request: NextRequest) {
     response.headers.set("X-Kinetic-Private", "1");
   }
 
-  if (!isPublic && !user) {
+  // Los /api/* y los prefetch validan sesión en su propio destino; no los
+  // redirigimos desde el proxy cuando omitimos el chequeo de sesión.
+  if (!isPublic && !skipSessionCheck && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";

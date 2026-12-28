@@ -7,7 +7,7 @@
  */
 // Subir la versión en cada deploy invalida los caches estáticos/de página
 // (evita servir CSS o HTML viejos a PWA y navegadores con Service Worker).
-const VERSION = "kinetic-v8";
+const VERSION = "kinetic-v9";
 const CACHE_NUM = VERSION.replace("kinetic-v", "");
 const STATIC_CACHE = `kinetic-static-${VERSION}`;
 const PAGE_CACHE = `kinetic-pages-v${CACHE_NUM}`;
@@ -70,7 +70,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirstPage(request));
+    event.respondWith(networkFirstPage(event, request));
     return;
   }
   if (STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
@@ -78,7 +78,7 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-async function networkFirstPage(request) {
+async function networkFirstPage(event, request) {
   try {
     const response = await fetch(request);
     if (response.ok && response.headers.get("content-type")?.includes("text/html")) {
@@ -89,7 +89,8 @@ async function networkFirstPage(request) {
         /\bcookie\b/i.test(response.headers.get("vary") ?? "");
       if (isPrivate) {
         const cache = await caches.open(PAGE_CACHE);
-        await cache.put(request, response.clone());
+        // No retenemos la entrega del HTML mientras se escribe en Cache Storage.
+        event.waitUntil(cache.put(request, response.clone()));
       }
     }
     return response;

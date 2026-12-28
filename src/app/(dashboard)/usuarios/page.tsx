@@ -21,23 +21,23 @@ export default async function UsersPage() {
     query = query.neq("role", "super_admin");
   }
 
-  const { data: members } = await query.order("joined_at", { ascending: false });
+  // Ambas consultas son independientes: se lanzan en paralelo para no pagar
+  // dos rondas seriales a Supabase en cada visita a /usuarios.
+  const [{ data: members }, authUsers] = await Promise.all([
+    query.order("joined_at", { ascending: false }),
+    createAdminClient()
+      .auth.admin.listUsers({ perPage: 1000 })
+      .then(({ data }) => data?.users ?? [])
+      .catch(() => []),
+  ]);
 
   // Consultamos estado de confirmación solo para los user_id de esta sede.
   const confirmedByUserId = new Map<string, boolean>();
-  if ((members?.length ?? 0) > 0) {
-    try {
-      const admin = createAdminClient();
-      const { data: authList } = await admin.auth.admin.listUsers({ perPage: 1000 });
-      const gymUserIds = new Set((members ?? []).map((m) => m.user_id));
-      for (const authUser of authList?.users ?? []) {
-        if (!gymUserIds.has(authUser.id)) continue;
-        // Si nunca inició sesión, el enlace de invitación puede estar pendiente o vencido.
-        confirmedByUserId.set(authUser.id, Boolean(authUser.last_sign_in_at));
-      }
-    } catch {
-      // Si el cliente admin falla, marcamos false para no ocultar acciones de recuperación.
-    }
+  const gymUserIds = new Set((members ?? []).map((m) => m.user_id));
+  for (const authUser of authUsers) {
+    if (!gymUserIds.has(authUser.id)) continue;
+    // Si nunca inició sesión, el enlace de invitación puede estar pendiente o vencido.
+    confirmedByUserId.set(authUser.id, Boolean(authUser.last_sign_in_at));
   }
 
   const rows: MemberRow[] = (members ?? []).map((member) => {

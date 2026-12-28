@@ -37,6 +37,7 @@ export default async function MemberLayout({ children }: { children: ReactNode }
         <div className="flex items-center gap-1">
           <Link
             href="/mi/perfil"
+            prefetch={false}
             className="flex max-w-28 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
             title="Mi perfil"
           >

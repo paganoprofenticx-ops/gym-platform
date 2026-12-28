@@ -91,8 +91,7 @@ export function LoginForm({
         return;
       }
       toast.success("Sesión iniciada");
-      router.push("/");
-      router.refresh();
+      router.replace(result.data);
     } catch (error) {
       setFormError(toAppError(error).message);
     }

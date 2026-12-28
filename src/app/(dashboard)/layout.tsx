@@ -4,42 +4,18 @@ import { UserRound } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
 import { SignOutButton } from "@/components/shared/sign-out-button";
 import { DashboardNav } from "@/features/dashboard/components/nav";
+import { getDashboardIdentity } from "@/features/dashboard/queries";
 import { Badge } from "@/components/ui/badge";
 import { requireRole } from "@/lib/auth/guards";
 import { roleLabel } from "@/lib/auth/permissions";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("super_admin", "admin", "trainer");
-  const supabase = await createClient();
-  const [
-    { data: gym },
-    { data: profile },
-    { data: trainer },
-  ] = await Promise.all([
-    supabase
-      .from("gyms")
-      .select("name")
-      .eq("id", context.gymId)
-      .maybeSingle(),
-    supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", context.userId)
-      .maybeSingle(),
-    supabase
-      .from("trainers")
-      .select("first_name")
-      .eq("user_id", context.userId)
-      .eq("gym_id", context.gymId)
-      .maybeSingle(),
-  ]);
-
-  const displayName =
-    trainer?.first_name?.trim() ||
-    (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0] ||
-    context.email?.split("@")[0] ||
-    "equipo";
+  const { gymName, displayName } = await getDashboardIdentity(
+    context.userId,
+    context.gymId,
+    context.email,
+  );
 
   return (
     <div className="flex min-h-dvh">
@@ -50,7 +26,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
             <div className="flex items-center gap-2">
               <span className="size-1.5 shrink-0 rounded-full bg-primary animate-kinetic-pulse" />
-              <p className="truncate font-display text-sm font-semibold">{gym?.name ?? "Gimnasio"}</p>
+              <p className="truncate font-display text-sm font-semibold">{gymName ?? "Gimnasio"}</p>
             </div>
             <div className="mt-2 flex items-center gap-2">
               <Badge>{roleLabel(context.role)}</Badge>
@@ -66,6 +42,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         <div className="space-y-3 border-t border-white/[0.06] pt-4">
           <Link
             href="/perfil"
+            prefetch={false}
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
           >
             <UserRound className="size-4 shrink-0" />
@@ -85,6 +62,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             <div className="flex items-center gap-2">
               <Link
                 href="/perfil"
+                prefetch={false}
                 aria-label="Mi perfil"
                 className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
               >

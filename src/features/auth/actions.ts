@@ -7,7 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createAuthMailerClient } from "@/lib/supabase/mailer";
 import { logSystemAudit } from "@/lib/audit";
 import { failure, success, type ActionResult, AppError } from "@/lib/errors";
-import { requireActionPermission } from "@/lib/auth/guards";
+import { getAuthContext, requireActionPermission } from "@/lib/auth/guards";
+import { isStaff } from "@/lib/auth/permissions";
 import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
 import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
 import {
@@ -21,7 +22,7 @@ import {
   type ResetPasswordInput,
 } from "@/lib/validation/auth";
 
-export async function signInAction(input: LoginInput): Promise<ActionResult> {
+export async function signInAction(input: LoginInput): Promise<ActionResult<string>> {
   try {
     const parsed = loginSchema.parse(input);
     const requestHeaders = await headers();
@@ -50,18 +51,21 @@ export async function signInAction(input: LoginInput): Promise<ActionResult> {
       throw error;
     }
 
-    const { data: gymId } = await supabase.rpc("current_gym_id");
-    if (gymId) {
+    // Resolvemos el destino aquí para evitar la navegación extra a `/` (que
+    // volvía a ejecutar getAuthContext y luego redirigía a /panel o /mi).
+    const context = await getAuthContext();
+    if (context) {
       await logSystemAudit({
-        gymId,
+        gymId: context.gymId,
         actorUserId: data.user.id,
         action: "login",
         entityType: "auth.session",
         entityId: data.user.id,
       });
+      return success(isStaff(context.role) ? "/panel" : "/mi");
     }
 
-    return success(undefined);
+    return success("/");
   } catch (error) {
     return failure(error);
   }

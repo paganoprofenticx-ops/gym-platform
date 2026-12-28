@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { IncomeChart, type IncomePoint } from "@/features/dashboard/components/income-chart";
+import { getDashboardIdentity } from "@/features/dashboard/queries";
 import { requireRole } from "@/lib/auth/guards";
 import { isAdminRole } from "@/lib/auth/permissions";
 import { auditActionLabel, auditEntityLabel } from "@/lib/security";
@@ -79,15 +80,10 @@ export default async function PanelPage() {
   const context = await requireRole("admin", "trainer");
   const supabase = await createClient();
 
-  const [{ data: gym }, { data: profile }, { data: trainer }, studentsCount, routinesCount] = await Promise.all([
-    supabase.from("gyms").select("name").eq("id", context.gymId).maybeSingle(),
-    supabase.from("profiles").select("full_name").eq("id", context.userId).maybeSingle(),
-    supabase
-      .from("trainers")
-      .select("first_name")
-      .eq("user_id", context.userId)
-      .eq("gym_id", context.gymId)
-      .maybeSingle(),
+  // `getDashboardIdentity` está cacheado por request: el layout ya ejecutó estas
+  // 3 consultas, así que aquí se reutilizan sin viaje extra a Supabase.
+  const [{ gymName, displayName }, studentsCount, routinesCount] = await Promise.all([
+    getDashboardIdentity(context.userId, context.gymId, context.email),
     supabase
       .from("students")
       .select("id", { count: "exact", head: true })
@@ -100,12 +96,6 @@ export default async function PanelPage() {
       .eq("status", "published"),
   ]);
 
-  const displayName =
-    trainer?.first_name?.trim() ||
-    (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0] ||
-    context.email?.split("@")[0] ||
-    "equipo";
-
   let expiredCount = 0;
   let expiringCount = 0;
   let trainersCount = 0;
@@ -117,7 +107,7 @@ export default async function PanelPage() {
   if (isAdminRole(context.role)) {
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5, 1);
-    const [expired, expiring, trainers, payments, incomeRows, paymentRows, auditRows] = await Promise.all([
+    const [expired, expiring, trainers, incomeRows, paymentRows, auditRows] = await Promise.all([
       supabase
         .from("memberships")
         .select("id", { count: "exact", head: true })
@@ -136,12 +126,6 @@ export default async function PanelPage() {
         .select("id", { count: "exact", head: true })
         .eq("gym_id", context.gymId)
         .eq("status", "active"),
-      supabase
-        .from("payments")
-        .select("amount, paid_at")
-        .eq("gym_id", context.gymId)
-        .eq("status", "confirmed")
-        .gte("paid_at", `${today().slice(0, 8)}01T00:00:00.000Z`),
       supabase
         .from("payments")
         .select("amount, paid_at")
@@ -176,7 +160,10 @@ export default async function PanelPage() {
     expiredCount = expired.count ?? 0;
     expiringCount = expiring.count ?? 0;
     trainersCount = trainers.count ?? 0;
-    monthIncome = (payments.data ?? []).reduce((total, row) => total + row.amount, 0);
+    const monthStart = `${today().slice(0, 8)}01T00:00:00.000Z`;
+    monthIncome = (incomeRows.data ?? [])
+      .filter((row) => row.paid_at >= monthStart)
+      .reduce((total, row) => total + row.amount, 0);
     incomeSeries = buildIncomeSeries(incomeRows.data ?? []);
 
     recentPayments = (paymentRows.data ?? []).map((payment) => ({
@@ -253,7 +240,7 @@ export default async function PanelPage() {
               {greetingForNow()} · Centro de control
             </div>
             <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              {gym?.name ?? "Gimnasio"}
+              {gymName ?? "Gimnasio"}
             </h1>
             <p className="text-sm font-medium text-foreground/85">Hola, {displayName}.</p>
             <p className="max-w-xl text-sm text-muted-foreground">
