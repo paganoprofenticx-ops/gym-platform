@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getTrustedAppOrigin } from "@/lib/security";
-import { completeAuthSignIn, parseOtpType, verifyOtpByHash } from "@/lib/auth/callback";
+import {
+  completeAuthSignIn,
+  hasExplicitAuthError,
+  parseOtpType,
+  verifyOtpByHash,
+} from "@/lib/auth/callback";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -10,9 +15,15 @@ export async function GET(request: Request) {
   const tokenHash = searchParams.get("token_hash");
   const type = parseOtpType(searchParams.get("type"));
   const next = searchParams.get("next");
+  // GoTrue puede redirigir aquí con `?error=otp_expired&error_code=...` tras un
+  // reenvío; en ese caso no hay `code`/`token_hash` y el manejador de fragmento
+  // del layout de auth se encarga del flujo `#access_token` si correspondiera.
+  const explicitError = hasExplicitAuthError(searchParams);
 
   const fail = (reason: "auth" | "not_invited") =>
-    NextResponse.redirect(`${trustedOrigin}/login?error=${reason}`);
+    NextResponse.redirect(
+      `${trustedOrigin}/login?error=${reason}${explicitError ? "&reason=expired" : ""}`,
+    );
 
   if (code || tokenHash) {
     const supabase = await createClient();

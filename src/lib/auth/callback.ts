@@ -18,6 +18,13 @@ export function parseOtpType(raw: string | null | undefined): EmailOtpType | nul
   return OTP_TYPES.has(raw as EmailOtpType) ? (raw as EmailOtpType) : null;
 }
 
+/** Indica si GoTrue reportó un error explícito (p. ej. `otp_expired`). */
+export function hasExplicitAuthError(params: URLSearchParams): boolean {
+  return Boolean(
+    params.get("error") || params.get("error_code") || params.get("error_description"),
+  );
+}
+
 /**
  * Verifica un `token_hash` contra el tipo declarado y, si falla, contra los
  * demás tipos de OTP. El hash es criptográficamente aleatorio y de un solo uso:

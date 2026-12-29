@@ -65,7 +65,13 @@ export async function signInAction(input: LoginInput): Promise<ActionResult<stri
       return success(isStaff(context.role) ? "/panel" : "/mi");
     }
 
-    return success("/");
+    // Sin contexto activo no dejamos una sesión huérfana ni redirigimos a `/`
+    // (que volvería a evaluar la sesión y a redirigir a /login).
+    await supabase.auth.signOut();
+    throw new AppError(
+      "UNAUTHORIZED",
+      "Tu cuenta no tiene un gimnasio activo asignado. Pedile acceso al administrador de tu sede.",
+    );
   } catch (error) {
     return failure(error);
   }

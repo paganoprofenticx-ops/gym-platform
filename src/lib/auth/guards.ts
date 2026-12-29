@@ -27,10 +27,38 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     { data: contextRows, error: contextError },
   ] = await Promise.all([supabase.auth.getUser(), supabase.rpc("auth_context")]);
 
-  const row = contextRows?.[0];
-  if (userError || !user || contextError || !row) return null;
+  if (userError || !user) return null;
 
-  return { userId: user.id, email: user.email ?? null, gymId: row.gym_id, role: row.role };
+  const row = contextRows?.[0];
+  if (!contextError && row) {
+    return { userId: user.id, email: user.email ?? null, gymId: row.gym_id, role: row.role };
+  }
+
+  // Solo si la migración 0021 aún no se aplicó en esta instancia (BD local o
+  // deploy previo a la migración), se mantiene la resolución equivalente anterior.
+  const rpcMissing =
+    contextError &&
+    ["42P01", "42883", "PGRST202"].includes(contextError.code ?? "");
+  if (!rpcMissing) return null;
+
+  const [{ data: gymId, error: gymError }, { data: isSuperAdmin }, { data: memberships, error: roleError }] =
+    await Promise.all([
+      supabase.rpc("current_gym_id"),
+      supabase.rpc("is_super_admin"),
+      supabase
+        .from("gym_members")
+        .select("gym_id, role")
+        .eq("user_id", user.id)
+        .eq("status", "active"),
+    ]);
+
+  if (gymError || !gymId) return null;
+  if (isSuperAdmin === true) {
+    return { userId: user.id, email: user.email ?? null, gymId, role: "super_admin" };
+  }
+  const role = memberships?.find((member) => member.gym_id === gymId)?.role;
+  if (roleError || !role) return null;
+  return { userId: user.id, email: user.email ?? null, gymId, role };
 });
 
 export async function requireAuth(): Promise<AuthContext> {

@@ -43,8 +43,10 @@ function GoogleIcon() {
 
 export function LoginForm({
   authError = null,
+  expired = false,
 }: {
   authError?: "auth" | "not_invited" | null;
+  expired?: boolean;
 }) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
@@ -53,9 +55,11 @@ export function LoginForm({
   const [formError, setFormError] = useState<string | null>(
     authError === "not_invited"
       ? "Tu cuenta de Google no está invitada ni asignada a ningún gimnasio. Pedile acceso al administrador de tu sede."
-      : authError === "auth"
-        ? "El enlace de acceso es inválido o expiró. Pedile al administrador que te reenvíe la invitación o ingresá con tu contraseña."
-        : null,
+      : expired
+        ? "El enlace venció. Pedile al administrador que te reenvíe la invitación, o ingresá con tu contraseña."
+        : authError === "auth"
+          ? "El enlace de acceso es inválido o expiró. Pedile al administrador que te reenvíe la invitación o ingresá con tu contraseña."
+          : null,
   );
 
   // Defensa en profundidad: al llegar a /login se descarta cualquier HTML
