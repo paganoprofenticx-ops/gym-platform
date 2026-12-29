@@ -34,15 +34,23 @@ export async function GET() {
 
   try {
     const supabase = await createClient();
-    const [{ data: student }, { data: gym }] = await withTimeout(
+    // Una sola ola paralela: el nombre del gym viene embebido en `students` y la
+    // membresía no depende de la ficha del alumno.
+    const [{ data: student }, { data: membership }] = await withTimeout(
       Promise.all([
         supabase
           .from("students")
-          .select("id, first_name, last_name, dni, status")
+          .select("id, first_name, last_name, dni, status, gyms(name)")
           .eq("gym_id", context.gymId)
           .eq("user_id", context.userId)
           .maybeSingle(),
-        supabase.from("gyms").select("name").eq("id", context.gymId).maybeSingle(),
+        supabase
+          .from("memberships")
+          .select("end_date, status")
+          .eq("gym_id", context.gymId)
+          .order("end_date", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
       ]),
       DEFAULT_TIMEOUT_MS,
       "No se pudo consultar tu credencial a tiempo.",
@@ -54,15 +62,6 @@ export async function GET() {
         { status: 404 },
       );
     }
-
-    const { data: membership } = await supabase
-      .from("memberships")
-      .select("end_date, status")
-      .eq("gym_id", context.gymId)
-      .eq("student_id", student.id)
-      .order("end_date", { ascending: false })
-      .limit(1)
-      .maybeSingle();
 
     const nowMs = Date.now();
     const pass = createAccessPassToken({
@@ -99,7 +98,7 @@ export async function GET() {
           dni: student.dni,
           status: student.status,
         },
-        gymName: gym?.name ?? "KINETIC",
+        gymName: (student.gyms as unknown as { name: string } | null)?.name ?? "KINETIC",
         membership: membership
           ? {
               status: membershipActive ? "active" : "expired",

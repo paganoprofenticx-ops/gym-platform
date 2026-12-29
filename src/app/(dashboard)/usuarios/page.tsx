@@ -1,6 +1,5 @@
 import { UsersManager, type MemberRow } from "@/features/users/components/users-manager";
 import { requirePermission } from "@/lib/auth/guards";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Usuarios" };
@@ -12,7 +11,9 @@ export default async function UsersPage() {
 
   let query = supabase
     .from("gym_members")
-    .select("id, user_id, role, status, joined_at, profiles(full_name, email)")
+    .select(
+      "id, user_id, role, status, joined_at, profiles(full_name, email, last_sign_in_at)",
+    )
     .eq("gym_id", context.gymId);
 
   // Un administrador de sede solo ve y gestiona usuarios de su propia sede
@@ -21,24 +22,9 @@ export default async function UsersPage() {
     query = query.neq("role", "super_admin");
   }
 
-  // Ambas consultas son independientes: se lanzan en paralelo para no pagar
-  // dos rondas seriales a Supabase en cada visita a /usuarios.
-  const [{ data: members }, authUsers] = await Promise.all([
-    query.order("joined_at", { ascending: false }),
-    createAdminClient()
-      .auth.admin.listUsers({ perPage: 1000 })
-      .then(({ data }) => data?.users ?? [])
-      .catch(() => []),
-  ]);
-
-  // Consultamos estado de confirmación solo para los user_id de esta sede.
-  const confirmedByUserId = new Map<string, boolean>();
-  const gymUserIds = new Set((members ?? []).map((m) => m.user_id));
-  for (const authUser of authUsers) {
-    if (!gymUserIds.has(authUser.id)) continue;
-    // Si nunca inició sesión, el enlace de invitación puede estar pendiente o vencido.
-    confirmedByUserId.set(authUser.id, Boolean(authUser.last_sign_in_at));
-  }
+  // `profiles.last_sign_in_at` se sincroniza desde auth.users (migración 0022):
+  // evita el Admin API listUsers({ perPage: 1000 }) en cada visita.
+  const { data: members } = await query.order("joined_at", { ascending: false });
 
   const rows: MemberRow[] = (members ?? []).map((member) => {
     const profile = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles;
@@ -50,7 +36,7 @@ export default async function UsersPage() {
       joined_at: member.joined_at,
       full_name: profile?.full_name ?? "",
       email: profile?.email ?? null,
-      confirmed: confirmedByUserId.get(member.user_id) ?? false,
+      confirmed: Boolean(profile?.last_sign_in_at),
     };
   });
 

@@ -4,31 +4,12 @@ import { UserRound } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
 import { SignOutButton } from "@/components/shared/sign-out-button";
 import { InstallAppButton } from "@/components/shared/install-app-button";
+import { getMemberIdentity } from "@/features/member/identity";
 import { requireRole } from "@/lib/auth/guards";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function MemberLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("student");
-  const supabase = await createClient();
-  const [{ data: student }, { data: profile }] = await Promise.all([
-    supabase
-      .from("students")
-      .select("first_name")
-      .eq("user_id", context.userId)
-      .eq("gym_id", context.gymId)
-      .maybeSingle(),
-    supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", context.userId)
-      .maybeSingle(),
-  ]);
-
-  const displayName =
-    student?.first_name?.trim() ||
-    (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0] ||
-    context.email?.split("@")[0] ||
-    "atleta";
+  const { displayName } = await getMemberIdentity(context.userId, context.gymId, context.email);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">

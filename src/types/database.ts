@@ -73,6 +73,7 @@ type ProfileRow = Timestamps & {
   email: string | null;
   phone: string | null;
   avatar_path: string | null;
+  last_sign_in_at: string | null;
 };
 
 type GymMemberRow = Timestamps & {
@@ -421,6 +422,7 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      auth_context: { Args: Record<string, never>; Returns: { gym_id: string; role: MemberRole }[] };
       current_gym_id: { Args: Record<string, never>; Returns: string | null };
       has_role: { Args: { p_role: MemberRole }; Returns: boolean };
       is_super_admin: { Args: Record<string, never>; Returns: boolean };

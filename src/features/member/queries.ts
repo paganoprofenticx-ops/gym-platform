@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/guards";
+import { getMemberIdentity } from "@/features/member/identity";
 import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 import { getVapidPublicKey, isPushConfigured } from "@/lib/push/config";
 import { addDays, todayInTimeZone } from "@/lib/training/schedule";
@@ -39,6 +40,60 @@ export type MemberRoutineDay = {
   exercises: MemberRoutineExercise[];
 };
 
+type EmbeddedExercise = {
+  id: string;
+  name: string;
+  primary_muscle: string | null;
+  media_path: string | null;
+  media_type: MediaType | null;
+};
+
+type EmbeddedRoutineExercise = {
+  id: string;
+  position: number;
+  sets: number;
+  reps_target: string | null;
+  weight_target: number | null;
+  rest_seconds: number;
+  execution_type: ExecutionType;
+  notes: string | null;
+  exercise_id: string;
+  exercises: EmbeddedExercise | null;
+};
+
+type EmbeddedRoutineDay = {
+  id: string;
+  name: string;
+  day_order: number;
+  weekday: number | null;
+  muscle_focus: string | null;
+  routine_exercises: EmbeddedRoutineExercise[] | null;
+};
+
+type EmbeddedRoutine = {
+  id: string;
+  name: string;
+  goal: string | null;
+  version: number;
+  published_at: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  routine_days: EmbeddedRoutineDay[] | null;
+};
+
+type EmbeddedSession = {
+  id: string;
+  status: WorkoutStatus;
+  started_at: string;
+  finished_at: string | null;
+  routine_id: string | null;
+  notes: string | null;
+  workout_exercises: {
+    id: string;
+    workout_sets: { reps_done: number | null; weight: number | null; completed: boolean }[] | null;
+  }[] | null;
+};
+
 export type MemberHomeData = {
   gymId: string;
   userId: string;
@@ -54,13 +109,7 @@ export type MemberHomeData = {
     end_date: string | null;
     days: MemberRoutineDay[];
   } | null;
-  exercises: {
-    id: string;
-    name: string;
-    primary_muscle: string | null;
-    media_path: string | null;
-    media_type: MediaType | null;
-  }[];
+  exercises: EmbeddedExercise[];
   membership: {
     id: string;
     plan_name: string;
@@ -145,36 +194,48 @@ export type MemberHomeData = {
   };
 };
 
+const ROUTINE_SELECT =
+  "id, name, goal, version, published_at, start_date, end_date, " +
+  "routine_days(id, name, day_order, weekday, muscle_focus, " +
+  "routine_exercises(id, position, sets, reps_target, weight_target, rest_seconds, " +
+  "execution_type, notes, exercise_id, exercises(id, name, primary_muscle, media_path, media_type)))";
+
+const SESSION_SELECT =
+  "id, status, started_at, finished_at, routine_id, notes, " +
+  "workout_exercises(id, workout_sets(reps_done, weight, completed))";
+
+/**
+ * Todas las consultas del espacio del alumno son independientes y se lanzan en
+ * una única ola paralela (las relaciones se resuelven con joins embebidos de
+ * PostgREST), en vez de las 5 olas secuenciales originales.
+ */
 export async function getMemberHomeData(): Promise<MemberHomeData> {
   const context = await requireRole("student");
   const supabase = await createClient();
+  const todayStr = todayInTimeZone();
 
   const [
-    { data: studentRow },
-    { data: profileRow },
-    { data: routineRow },
+    identity,
+    routineRes,
     { data: exerciseRows },
     { data: membershipRow },
-    { data: planRows },
+    { data: allPlanRows },
     { data: paymentRows },
-    { data: sessionRows },
+    sessionRes,
     { data: measurementRows },
     { data: notificationRows },
     { data: pushRows },
+    { data: gymRow },
+    slotRowsRes,
+    trainerRowsRes,
+    bookingRowsRes,
+    availabilityRes,
   ] = await Promise.all([
-    supabase
-      .from("students")
-      .select("id, first_name, last_name, status")
-      .eq("user_id", context.userId)
-      .maybeSingle(),
-    supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", context.userId)
-      .maybeSingle(),
+    // `cache()` comparte el resultado con `(member)/layout.tsx` dentro del request.
+    getMemberIdentity(context.userId, context.gymId, context.email),
     supabase
       .from("routines")
-      .select("id, name, goal, version, published_at, start_date, end_date")
+      .select(ROUTINE_SELECT)
       .eq("status", "published")
       .order("published_at", { ascending: false })
       .limit(1)
@@ -194,8 +255,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .maybeSingle(),
     supabase
       .from("membership_plans")
-      .select("id, name, description, price, duration_days, benefits")
-      .eq("is_active", true)
+      .select("id, name, description, price, duration_days, benefits, is_active")
       .order("price"),
     supabase
       .from("payments")
@@ -205,7 +265,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .limit(20),
     supabase
       .from("workout_sessions")
-      .select("id, status, started_at, finished_at, routine_id, notes")
+      .select(SESSION_SELECT)
       .order("started_at", { ascending: false })
       .limit(25),
     supabase
@@ -219,6 +279,28 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .order("created_at", { ascending: false })
       .limit(25),
     supabase.from("push_subscriptions").select("id").limit(1),
+    supabase.from("gyms").select("timezone").eq("id", context.gymId).maybeSingle(),
+    supabase
+      .from("training_slots")
+      .select(
+        "id, title, modality, weekday, start_time, duration_minutes, capacity, trainer_id, plan_id, location, notes",
+      )
+      .eq("is_active", true)
+      .order("weekday")
+      .order("start_time"),
+    supabase.from("trainers").select("id, first_name, last_name"),
+    // RLS limita las reservas al alumno propio; se filtra por student.id al armar la respuesta.
+    supabase
+      .from("training_bookings")
+      .select("id, slot_id, booking_date, status, student_id")
+      .eq("gym_id", context.gymId)
+      .neq("status", "cancelled")
+      .gte("booking_date", todayStr)
+      .order("booking_date"),
+    supabase.rpc("training_slots_availability", {
+      p_from_date: todayStr,
+      p_to_date: addDays(todayStr, 6),
+    }),
   ]);
 
   const exercises = (exerciseRows ?? []).map((row) => ({
@@ -228,64 +310,20 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     media_path: row.media_path,
     media_type: row.media_type,
   }));
-  const exerciseNames = new Map(exercises.map((item) => [item.id, item]));
+  const exerciseNames = new Map<string, EmbeddedExercise>(
+    exercises.map((item) => [item.id, item]),
+  );
 
+  const routineRow = routineRes.data as unknown as EmbeddedRoutine | null;
   let routine: MemberHomeData["routine"] = null;
   if (routineRow) {
-    const { data: dayRows } = await supabase
-      .from("routine_days")
-      .select("id, name, day_order, weekday, muscle_focus")
-      .eq("routine_id", routineRow.id)
-      .order("day_order");
-    const daysBase = dayRows ?? [];
-    const { data: routineExerciseRows } = daysBase.length
-      ? await supabase
-          .from("routine_exercises")
-          .select(
-            "id, routine_day_id, exercise_id, position, sets, reps_target, weight_target, rest_seconds, execution_type, notes",
-          )
-          .in(
-            "routine_day_id",
-            daysBase.map((day) => day.id),
-          )
-          .order("position")
-      : { data: [] };
-
-    const missingIds = [...new Set(
-      (routineExerciseRows ?? [])
-        .map((row) => row.exercise_id)
-        .filter((id) => !exerciseNames.has(id)),
-    )];
-    if (missingIds.length) {
-      const { data: extraExercises } = await supabase
-        .from("exercises")
-        .select("id, name, primary_muscle, media_path, media_type")
-        .in("id", missingIds);
-      for (const extra of extraExercises ?? []) {
-        exerciseNames.set(extra.id, extra);
-      }
-    }
-
-    const exercisesByDay = new Map<string, MemberRoutineExercise[]>();
-    for (const row of routineExerciseRows ?? []) {
-      const exercise = exerciseNames.get(row.exercise_id);
-      const list = exercisesByDay.get(row.routine_day_id) ?? [];
-      list.push({
-        id: row.id,
-        position: row.position,
-        sets: row.sets,
-        reps_target: row.reps_target,
-        weight_target: row.weight_target,
-        rest_seconds: row.rest_seconds,
-        execution_type: row.execution_type,
-        notes: row.notes,
-        exercise_id: row.exercise_id,
-        exercise_name: exercise?.name ?? "Ejercicio",
-        primary_muscle: exercise?.primary_muscle ?? null,
-        media_path: exercise?.media_path ?? null,
-        media_type: exercise?.media_type ?? null,
-      });
-      exercisesByDay.set(row.routine_day_id, list);
+    const daysBase = [...(routineRow.routine_days ?? [])].sort(
+      (a, b) => a.day_order - b.day_order,
+    );
+    for (const extra of daysBase.flatMap((day) =>
+      (day.routine_exercises ?? []).map((re) => re.exercises).filter((e): e is EmbeddedExercise => Boolean(e)),
+    )) {
+      if (!exerciseNames.has(extra.id)) exerciseNames.set(extra.id, extra);
     }
 
     routine = {
@@ -302,77 +340,33 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
         day_order: day.day_order,
         weekday: day.weekday,
         muscle_focus: day.muscle_focus,
-        exercises: exercisesByDay.get(day.id) ?? [],
+        exercises: [...(day.routine_exercises ?? [])]
+          .sort((a, b) => a.position - b.position)
+          .map((row) => {
+            const exercise = exerciseNames.get(row.exercise_id);
+            return {
+              id: row.id,
+              position: row.position,
+              sets: row.sets,
+              reps_target: row.reps_target,
+              weight_target: row.weight_target,
+              rest_seconds: row.rest_seconds,
+              execution_type: row.execution_type,
+              notes: row.notes,
+              exercise_id: row.exercise_id,
+              exercise_name: exercise?.name ?? "Ejercicio",
+              primary_muscle: exercise?.primary_muscle ?? null,
+              media_path: exercise?.media_path ?? null,
+              media_type: exercise?.media_type ?? null,
+            };
+          }),
       })),
     };
   }
 
-  const sessions = sessionRows ?? [];
-  const sessionIds = sessions.map((session) => session.id);
-  const { data: workoutExerciseRows } = sessionIds.length
-    ? await supabase
-        .from("workout_exercises")
-        .select("id, session_id, exercise_id")
-        .in("session_id", sessionIds)
-    : { data: [] };
-  const weRows = workoutExerciseRows ?? [];
-  const { data: setRows } = weRows.length
-    ? await supabase
-        .from("workout_sets")
-        .select("workout_exercise_id, reps_done, weight, completed")
-        .in(
-          "workout_exercise_id",
-          weRows.map((we) => we.id),
-        )
-    : { data: [] };
-
-  const weBySession = new Map<string, string[]>();
-  for (const we of weRows) {
-    const list = weBySession.get(we.session_id) ?? [];
-    list.push(we.id);
-    weBySession.set(we.session_id, list);
-  }
-  type SetSummary = {
-    workout_exercise_id: string;
-    reps_done: number | null;
-    weight: number | null;
-    completed: boolean;
-  };
-  const setsByWe = new Map<string, SetSummary[]>();
-  for (const set of setRows ?? []) {
-    const list = setsByWe.get(set.workout_exercise_id) ?? [];
-    list.push(set);
-    setsByWe.set(set.workout_exercise_id, list);
-  }
-
-  const todayStr = todayInTimeZone();
-  const [{ data: gymRow }, slotRowsRes, trainerRowsRes, planNameRowsRes, bookingRowsRes, availabilityRes] =
-    await Promise.all([
-      supabase.from("gyms").select("timezone").eq("id", context.gymId).maybeSingle(),
-      supabase
-        .from("training_slots")
-        .select(
-          "id, title, modality, weekday, start_time, duration_minutes, capacity, trainer_id, plan_id, location, notes",
-        )
-        .eq("is_active", true)
-        .order("weekday")
-        .order("start_time"),
-      supabase.from("trainers").select("id, first_name, last_name"),
-      supabase.from("membership_plans").select("id, name"),
-      studentRow
-        ? supabase
-            .from("training_bookings")
-            .select("id, slot_id, booking_date, status")
-            .eq("student_id", studentRow.id)
-            .neq("status", "cancelled")
-            .gte("booking_date", todayInTimeZone())
-            .order("booking_date")
-        : Promise.resolve({ data: [], error: null }),
-      supabase.rpc("training_slots_availability", {
-        p_from_date: todayStr,
-        p_to_date: addDays(todayStr, 6),
-      }),
-    ]);
+  const sessions = (sessionRes.data as unknown as EmbeddedSession[] | null) ?? [];
+  const allPlans = allPlanRows ?? [];
+  const planNames = new Map(allPlans.map((plan) => [plan.id, plan.name]));
 
   // Si la migración 0019 aún no se aplicó, el resto del espacio del alumno sigue operativo.
   const migrationMissing = [slotRowsRes, bookingRowsRes, availabilityRes].some(
@@ -384,44 +378,33 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       `${t.first_name} ${t.last_name}`.trim(),
     ]),
   );
-  const planNames = new Map((planNameRowsRes.data ?? []).map((p) => [p.id, p.name]));
-
-  const profileFirstName = (profileRow?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0];
-  const displayName =
-    studentRow?.first_name?.trim() || profileFirstName || context.email?.split("@")[0] || "atleta";
 
   return {
     gymId: context.gymId,
     userId: context.userId,
-    displayName,
-    student: studentRow
-      ? {
-          id: studentRow.id,
-          first_name: studentRow.first_name,
-          last_name: studentRow.last_name,
-          status: studentRow.status,
-        }
-      : null,
+    displayName: identity.displayName,
+    student: identity.student,
     routine,
     exercises,
     membership: membershipRow
       ? {
           id: membershipRow.id,
-          plan_name:
-            (planRows ?? []).find((plan) => plan.id === membershipRow.plan_id)?.name ?? "Membresía",
+          plan_name: planNames.get(membershipRow.plan_id) ?? "Membresía",
           start_date: membershipRow.start_date,
           end_date: membershipRow.end_date,
           status: membershipRow.status,
         }
       : null,
-    plans: (planRows ?? []).map((plan) => ({
-      id: plan.id,
-      name: plan.name,
-      description: plan.description,
-      price: Number(plan.price),
-      duration_days: plan.duration_days,
-      benefits: plan.benefits ?? [],
-    })),
+    plans: allPlans
+      .filter((plan) => plan.is_active)
+      .map((plan) => ({
+        id: plan.id,
+        name: plan.name,
+        description: plan.description,
+        price: Number(plan.price),
+        duration_days: plan.duration_days,
+        benefits: plan.benefits ?? [],
+      })),
     payments: (paymentRows ?? []).map((payment) => ({
       id: payment.id,
       amount: Number(payment.amount),
@@ -434,8 +417,8 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     pushPublicKey: isPushConfigured() ? getVapidPublicKey() : null,
     pushEnabled: (pushRows?.length ?? 0) > 0,
     sessions: sessions.map((session) => {
-      const ids = weBySession.get(session.id) ?? [];
-      const sets = ids.flatMap((id) => setsByWe.get(id) ?? []);
+      const weRows = session.workout_exercises ?? [];
+      const sets = weRows.flatMap((we) => we.workout_sets ?? []);
       const volume = sets.reduce(
         (total, set) => total + (set.completed ? (set.reps_done ?? 0) * (set.weight ?? 0) : 0),
         0,
@@ -450,7 +433,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
         completed_sets: sets.filter((set) => set.completed).length,
         total_sets: sets.length,
         volume_kg: Math.round(volume * 100) / 100,
-        exercise_count: ids.length,
+        exercise_count: weRows.length,
       };
     }),
     measurements: (measurementRows ?? []).map((row) => ({
@@ -489,12 +472,14 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
           })),
       bookings: migrationMissing
         ? []
-        : (bookingRowsRes.data ?? []).map((booking) => ({
-            id: booking.id,
-            slot_id: booking.slot_id,
-            booking_date: booking.booking_date,
-            status: booking.status as TrainingBookingStatus,
-          })),
+        : (bookingRowsRes.data ?? [])
+            .filter((booking) => !identity.student || booking.student_id === identity.student.id)
+            .map((booking) => ({
+              id: booking.id,
+              slot_id: booking.slot_id,
+              booking_date: booking.booking_date,
+              status: booking.status as TrainingBookingStatus,
+            })),
       availability: migrationMissing
         ? []
         : ((availabilityRes.data ?? []) as {

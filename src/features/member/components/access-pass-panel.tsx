@@ -78,6 +78,8 @@ export function AccessPassPanel() {
   useEffect(() => {
     if (!pass) return;
     const interval = window.setInterval(() => {
+      // Pestaña en segundo plano: no renovar el pase hasta que vuelva a estar visible.
+      if (document.visibilityState === "hidden") return;
       const serverNow = Date.now() + clockOffsetRef.current;
       const remainingMs = pass.expiresAt - serverNow;
       if (remainingMs <= 0) {
@@ -88,6 +90,20 @@ export function AccessPassPanel() {
       }
     }, 250);
     return () => window.clearInterval(interval);
+  }, [pass, fetchPass]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        pass &&
+        pass.expiresAt - (Date.now() + clockOffsetRef.current) <= 0
+      ) {
+        void fetchPass(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [pass, fetchPass]);
 
   const totalSec = pass?.windowSeconds ?? 20;

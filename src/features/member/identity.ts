@@ -1,0 +1,38 @@
+import { cache } from "react";
+import { createClient } from "@/lib/supabase/server";
+import type { EntityStatus } from "@/types/database";
+
+export type MemberIdentity = {
+  student: { id: string; first_name: string; last_name: string; status: EntityStatus } | null;
+  displayName: string;
+};
+
+/** Identidad del alumno compartida por el layout y `/mi` dentro del mismo request. */
+export const getMemberIdentity = cache(
+  async (userId: string, gymId: string, email: string | null): Promise<MemberIdentity> => {
+    const supabase = await createClient();
+    const [{ data: student }, { data: profile }] = await Promise.all([
+      supabase
+        .from("students")
+        .select("id, first_name, last_name, status")
+        .eq("user_id", userId)
+        .eq("gym_id", gymId)
+        .maybeSingle(),
+      supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+    ]);
+
+    const firstName = (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0];
+    return {
+      student: student
+        ? {
+            id: student.id,
+            first_name: student.first_name,
+            last_name: student.last_name,
+            status: student.status,
+          }
+        : null,
+      displayName:
+        student?.first_name?.trim() || firstName || email?.split("@")[0] || "atleta",
+    };
+  },
+);

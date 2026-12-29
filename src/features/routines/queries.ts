@@ -16,19 +16,38 @@ export type RoutineListItem = {
   updated_at: string;
 };
 
+type RoutineWithCounts = {
+  id: string;
+  name: string;
+  status: "draft" | "published" | "archived";
+  version: number;
+  is_template: boolean;
+  split_type: string;
+  student_id: string | null;
+  trainer_id: string | null;
+  published_at: string | null;
+  updated_at: string;
+  routine_days: { id: string; routine_exercises: { id: string }[] | null }[] | null;
+};
+
 export async function getRoutinesList(): Promise<RoutineListItem[]> {
   const supabase = await createClient();
-  const [{ data: routines }, { data: days }, { data: exercises }, { data: students }, { data: trainers }] =
-    await Promise.all([
-      supabase.from("routines").select("*").order("updated_at", { ascending: false }).limit(200),
-      supabase.from("routine_days").select("id, routine_id"),
-      supabase.from("routine_exercises").select("id, routine_day_id"),
-      supabase.from("students").select("id, first_name, last_name"),
-      supabase.from("trainers").select("id, first_name, last_name"),
-    ]);
+  // Los días y ejercicios se embeben en la propia consulta de rutinas: evita
+  // escanear globalmente `routine_days`/`routine_exercises` de todas las sedes.
+  const [{ data: routines }, { data: students }, { data: trainers }] = await Promise.all([
+    supabase
+      .from("routines")
+      .select(
+        "id, name, status, version, is_template, split_type, student_id, trainer_id, " +
+          "published_at, updated_at, routine_days(id, routine_exercises(id))",
+      )
+      .order("updated_at", { ascending: false })
+      .limit(200),
+    supabase.from("students").select("id, first_name, last_name"),
+    supabase.from("trainers").select("id, first_name, last_name"),
+  ]);
 
-  const dayMap = new Map((days ?? []).map((d) => [d.id, d.routine_id]));
-  const exerciseDayMap = new Map((exercises ?? []).map((e) => [e.id, e.routine_day_id]));
+  const routineRows = (routines ?? []) as unknown as RoutineWithCounts[];
   const studentNames = new Map(
     (students ?? []).map((s) => [s.id, `${s.first_name} ${s.last_name}`]),
   );
@@ -36,30 +55,23 @@ export async function getRoutinesList(): Promise<RoutineListItem[]> {
     (trainers ?? []).map((t) => [t.id, `${t.first_name} ${t.last_name}`]),
   );
 
-  const dayCount = new Map<string, number>();
-  for (const day of days ?? []) {
-    dayCount.set(day.routine_id, (dayCount.get(day.routine_id) ?? 0) + 1);
-  }
-  const exerciseCount = new Map<string, number>();
-  for (const exercise of exercises ?? []) {
-    const routineId = dayMap.get(exerciseDayMap.get(exercise.id) ?? "");
-    if (routineId) exerciseCount.set(routineId, (exerciseCount.get(routineId) ?? 0) + 1);
-  }
-
-  return (routines ?? []).map((routine) => ({
-    id: routine.id,
-    name: routine.name,
-    status: routine.status,
-    version: routine.version,
-    is_template: routine.is_template,
-    split_type: routine.split_type,
-    student_name: routine.student_id ? (studentNames.get(routine.student_id) ?? "Alumno") : null,
-    trainer_name: routine.trainer_id ? (trainerNames.get(routine.trainer_id) ?? "Entrenador") : null,
-    days: dayCount.get(routine.id) ?? 0,
-    exercises: exerciseCount.get(routine.id) ?? 0,
-    published_at: routine.published_at,
-    updated_at: routine.updated_at,
-  }));
+  return routineRows.map((routine) => {
+    const days = routine.routine_days ?? [];
+    return {
+      id: routine.id,
+      name: routine.name,
+      status: routine.status,
+      version: routine.version,
+      is_template: routine.is_template,
+      split_type: routine.split_type,
+      student_name: routine.student_id ? (studentNames.get(routine.student_id) ?? "Alumno") : null,
+      trainer_name: routine.trainer_id ? (trainerNames.get(routine.trainer_id) ?? "Entrenador") : null,
+      days: days.length,
+      exercises: days.reduce((total, day) => total + (day.routine_exercises?.length ?? 0), 0),
+      published_at: routine.published_at,
+      updated_at: routine.updated_at,
+    };
+  });
 }
 
 export async function getEditorData(routineId?: string) {

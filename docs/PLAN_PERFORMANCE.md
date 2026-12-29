@@ -15,7 +15,23 @@ Fecha: 2026-12-28 · Alcance: latencia de navegación (cambio de pantalla) en Ne
 - Bundles first-load: `/panel` 984 → **578 KB** (-41%), `/ejercicios` 1108 → **851 KB** (-23%).
 - Verificación: `typecheck`, `lint`, `npm test` (63/63), `build`, `audit-security` (17/17), `/api/access-pass` anónimo → 401 sin pasar por Auth del proxy.
 
-**Pendiente (requiere migración o cambios de mayor riesgo):** Fase 2.1 (`auth_context()`), 2.2 parcial (ya resuelta vía `cache()`), 2.3 (`/mi`), 2.5 (`last_sign_in_at` en `profiles`), 2.6 (`routines/queries.ts` escaneo global), Fase 3.2–3.6.
+**Fase 2 aplicada (migraciones `0021_auth_context.sql` y `0022_profile_last_sign_in.sql`):**
+- 2.1 `public.auth_context()` (`security definer`, `stable`, `search_path = ''`, grant solo a `authenticated`): `getAuthContext()` pasa de 4 llamadas secuenciales a `Promise.all([getUser(), rpc("auth_context")])` = **1 RTT**, cacheado por request. `src/types/database.ts` actualizado.
+- 2.2 `getDashboardIdentity()` (ya en Fase 1) y nuevo `getMemberIdentity()` cacheado: layout y página comparten identidad en `(dashboard)` y `(member)`.
+- 2.3 `/mi` (`src/features/member/queries.ts`): las 22 queries en 5 olas pasan a **15 queries en 1 sola ola** con joins embebidos de PostgREST (`routines → routine_days → routine_exercises → exercises`, `workout_sessions → workout_exercises → workout_sets`); se unifican las dos consultas de `membership_plans` y se elimina la dependencia de `studentRow` en `training_bookings`.
+- 2.4 `/panel`: una sola ola de 7 queries; pagos de 6 meses con `students` embebido reemplazan las dos consultas solapadas de `payments` + la consulta final de `students`.
+- 2.5 `/usuarios`: `profiles.last_sign_in_at` mantenido por trigger sobre `auth.users` (migración 0022, con backfill); se elimina `createAdminClient().auth.admin.listUsers({ perPage: 1000 })` y el uso de Service Role en la carga de la página.
+- 2.6 `src/features/routines/queries.ts`: `getRoutinesList()` embebe `routine_days`/`routine_exercises` en la consulta de rutinas (3 queries en 1 ola, sin escaneo global de tablas hijas).
+
+**Fase 3 aplicada (parte de software):**
+- 3.2 Destino tras login resuelto en `signInAction` (Fase 1), sin ciclo por `/`.
+- 3.3 `/api/access-pass`: una sola ola de datos (`students` con `gyms` embebido + `memberships` en paralelo), más pausa del polling cuando la pestaña está oculta y renovación inmediata al volver (`access-pass-panel.tsx`). La ventana anti-captura del QR se mantiene en 20 s.
+- 3.1 y 3.4 ya aplicadas en Fase 1.
+- Verificación tras Fase 2–3: `typecheck`, `lint`, `npm test` (63/63), `build`, `audit-security` (17/17); migraciones aplicadas y validadas contra Supabase remoto (`auth_context()` como `super_admin`, trigger `on_auth_user_last_sign_in` probado en transacción revertida).
+
+**Pendiente (solo decisión de infraestructura):** 3.5 región SSR en Vercel (`gru1`) y 3.6 posible migración del proyecto Supabase a `sa-east-1`.
+
+**Estimación actual por navegación:** `/panel` 25 → ~11 llamadas / ~2 rondas; `/mi` ~32 → ~19 / ~2 rondas; `/perfil` 19 → ~5 / ~2 rondas; `/usuarios` 14 + Admin API → 3 / ~2 rondas; `/rutinas` 17 → ~5 / ~2 rondas.
 
 ## 1. Diagnóstico
 
@@ -78,23 +94,23 @@ Estimación: **~2–3,5 s de TTFB por cambio de pantalla** con esta latencia de 
 
 | # | Cambio | Impacto | Riesgo |
 |---|---|---|---|
-| 2.1 | Migración `public.auth_context()` (`security definer`, `search_path = ''`, `stable`) devolviendo `(gym_id, role)` en una sola RPC; `getAuthContext()` = `Promise.all([getUser(), rpc("auth_context")])`. | De 3 RPC/queries secuenciales a **1**; 1 solo RTT total de auth. | Medio: aplicar migración en Supabase, actualizar `src/types/database.ts` y grants. |
-| 2.2 | RPC o `cache()` para el chrome del dashboard (nombre de gym + displayName) y compartirlo entre layout y `panel/page.tsx`; eliminar la duplicación de 3 queries. | -3 llamadas en `/panel`. | Bajo. |
-| 2.3 | `/mi`: dedupe `students`/`profiles` del layout con `getMemberHomeData`, y aplanar las olas `routine_days`/`routine_exercises` y `workout_exercises`/`workout_sets` en una sola query con join o `in()`. | De ~32 llamadas / 14 rondas a ~15 / 5. | Medio. |
-| 2.4 | `/panel`: reemplazar las 3 consultas solapadas de `payments` por una sola y mover la query final de `students` al `Promise.all`. | -4 llamadas y 1 ronda. | Bajo. |
-| 2.5 | `/usuarios`: reemplazar `listUsers({ perPage: 1000 })` por una consulta paginada/filtrada o guardar `last_sign_in_at` en `profiles` vía trigger/webhook. | Evita llamada admin pesada en cada visita. | Medio. |
-| 2.6 | Corregir `select("*")` y el escaneo global de `routine_days`/`routine_exercises` en `src/features/routines/queries.ts:23-28` (usar `count` o agregado con `eq`/`in`). | Menos transferencia y crecimiento lineal con el total de rutinas. | Bajo. |
+| ✅ 2.1 | Migración `public.auth_context()` (`security definer`, `search_path = ''`, `stable`) devolviendo `(gym_id, role)` en una sola RPC; `getAuthContext()` = `Promise.all([getUser(), rpc("auth_context")])`. | De 3 RPC/queries secuenciales a **1**; 1 solo RTT total de auth. | Medio: aplicar migración en Supabase, actualizar `src/types/database.ts` y grants. |
+| ✅ 2.2 | RPC o `cache()` para el chrome del dashboard (nombre de gym + displayName) y compartirlo entre layout y `panel/page.tsx`; eliminar la duplicación de 3 queries. | -3 llamadas en `/panel`. | Bajo. |
+| ✅ 2.3 | `/mi`: dedupe `students`/`profiles` del layout con `getMemberHomeData`, y aplanar las olas `routine_days`/`routine_exercises` y `workout_exercises`/`workout_sets` en una sola query con join o `in()`. | De ~32 llamadas / 14 rondas a ~15 / 5. | Medio. |
+| ✅ 2.4 | `/panel`: reemplazar las 3 consultas solapadas de `payments` por una sola y mover la query final de `students` al `Promise.all`. | -4 llamadas y 1 ronda. | Bajo. |
+| ✅ 2.5 | `/usuarios`: reemplazar `listUsers({ perPage: 1000 })` por una consulta paginada/filtrada o guardar `last_sign_in_at` en `profiles` vía trigger/webhook. | Evita llamada admin pesada en cada visita. | Medio. |
+| ✅ 2.6 | Corregir `select("*")` y el escaneo global de `routine_days`/`routine_exercises` en `src/features/routines/queries.ts:23-28` (usar `count` o agregado con `eq`/`in`). | Menos transferencia y crecimiento lineal con el total de rutinas. | Bajo. |
 
 ### Fase 3 — Cliente, percepción e infraestructura
 
 | # | Cambio | Impacto | Riesgo |
 |---|---|---|---|
-| 3.1 | `next/dynamic` para Recharts en `income-chart.tsx` y `import()` dinámico de `@supabase/ssr` en `exercise-media-upload.tsx:handleFile`. | -392 KB en `/panel`, -275 KB en `/ejercicios`. | Bajo. |
-| 3.2 | `src/app/page.tsx`: resolver destino sin ciclo extra tras login (o redirigir directamente desde login según el rol). | Evita doble cascada post-login. | Bajo. |
-| 3.3 | Reducir polling de `/api/access-pass` (20 s → 60 s o solo cuando el pase esté visible) y evitar `getUser()` del proxy en `/api/*`. | Menos carga de fondo. | Bajo. |
-| 3.4 | `optimizePackageImports` en `next.config.ts` para `lucide-react`/`recharts`. | Menos JS inicial. | Bajo. |
-| 3.5 | En Vercel, región cercana (`gru1` São Paulo) para SSR. | Menos RTT usuario ↔ servidor. | Bajo. |
-| 3.6 | **Opcional / decisión de negocio:** Supabase hoy está en Oregón (~300–400 ms desde Argentina). Migrar/crear en `sa-east-1` (São Paulo) baja la latencia base a ~70–100 ms **por cada request**, multiplicando el efecto de las fases 1–2. | Mayor win estructural. | Alto: migración de proyecto, storage y credenciales; evaluar con el dominio propio. |
+| ✅ 3.1 | `next/dynamic` para Recharts en `income-chart.tsx` y `import()` dinámico de `@supabase/ssr` en `exercise-media-upload.tsx:handleFile`. | -392 KB en `/panel`, -275 KB en `/ejercicios`. | Bajo. |
+| ✅ 3.2 | `src/app/page.tsx`: resolver destino sin ciclo extra tras login (o redirigir directamente desde login según el rol). | Evita doble cascada post-login. | Bajo. |
+| ✅ 3.3 | Reducir polling de `/api/access-pass` (20 s → 60 s o solo cuando el pase esté visible) y evitar `getUser()` del proxy en `/api/*`. | Menos carga de fondo. | Bajo. |
+| ✅ 3.4 | `optimizePackageImports` en `next.config.ts` para `lucide-react`/`recharts`. | Menos JS inicial. | Bajo. |
+| ⏳ 3.5 | En Vercel, región cercana (`gru1` São Paulo) para SSR. | Menos RTT usuario ↔ servidor. | Bajo. |
+| ⏳ 3.6 | **Opcional / decisión de negocio:** Supabase hoy está en Oregón (~300–400 ms desde Argentina). Migrar/crear en `sa-east-1` (São Paulo) baja la latencia base a ~70–100 ms **por cada request**, multiplicando el efecto de las fases 1–2. | Mayor win estructural. | Alto: migración de proyecto, storage y credenciales; evaluar con el dominio propio. |
 
 ## 3. Verificación
 

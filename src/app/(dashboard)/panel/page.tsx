@@ -76,13 +76,33 @@ function buildIncomeSeries(rows: { amount: number; paid_at: string }[]): IncomeP
   return points;
 }
 
+type PaymentWithStudent = {
+  id: string;
+  amount: number;
+  paid_at: string;
+  students: { first_name: string; last_name: string } | null;
+};
+
 export default async function PanelPage() {
   const context = await requireRole("admin", "trainer");
   const supabase = await createClient();
+  const admin = isAdminRole(context.role);
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5, 1);
 
-  // `getDashboardIdentity` está cacheado por request: el layout ya ejecutó estas
-  // 3 consultas, así que aquí se reutilizan sin viaje extra a Supabase.
-  const [{ gymName, displayName }, studentsCount, routinesCount] = await Promise.all([
+  // Una sola ola paralela para todas las métricas. `getDashboardIdentity` está
+  // cacheado por request (layout ↔ página) y los pagos traen el alumno embebido,
+  // evitando las consultas solapadas y la ola final de `students`.
+  const [
+    { gymName, displayName },
+    studentsCount,
+    routinesCount,
+    expired,
+    expiring,
+    trainers,
+    paymentsRes,
+    auditRows,
+  ] = await Promise.all([
     getDashboardIdentity(context.userId, context.gymId, context.email),
     supabase
       .from("students")
@@ -94,6 +114,48 @@ export default async function PanelPage() {
       .select("id", { count: "exact", head: true })
       .eq("gym_id", context.gymId)
       .eq("status", "published"),
+    admin
+      ? supabase
+          .from("memberships")
+          .select("id", { count: "exact", head: true })
+          .eq("gym_id", context.gymId)
+          .eq("status", "active")
+          .lt("end_date", today())
+      : Promise.resolve({ count: null }),
+    admin
+      ? supabase
+          .from("memberships")
+          .select("id", { count: "exact", head: true })
+          .eq("gym_id", context.gymId)
+          .eq("status", "active")
+          .gte("end_date", today())
+          .lte("end_date", inDays(7))
+      : Promise.resolve({ count: null }),
+    admin
+      ? supabase
+          .from("trainers")
+          .select("id", { count: "exact", head: true })
+          .eq("gym_id", context.gymId)
+          .eq("status", "active")
+      : Promise.resolve({ count: null }),
+    admin
+      ? supabase
+          .from("payments")
+          .select("id, amount, paid_at, students(first_name, last_name)")
+          .eq("gym_id", context.gymId)
+          .eq("status", "confirmed")
+          .gte("paid_at", sixMonthsAgo.toISOString())
+          .order("paid_at", { ascending: false })
+          .limit(1000)
+      : Promise.resolve({ data: [] }),
+    admin
+      ? supabase
+          .from("audit_logs")
+          .select("id, action, entity_type, created_at")
+          .eq("gym_id", context.gymId)
+          .order("created_at", { ascending: false })
+          .limit(6)
+      : Promise.resolve({ data: [] }),
   ]);
 
   let expiredCount = 0;
@@ -104,71 +166,22 @@ export default async function PanelPage() {
   let recentPayments: { id: string; student: string; amount: number; paidAt: string }[] = [];
   let recentActivity: { id: string; action: string; entity: string; at: string }[] = [];
 
-  if (isAdminRole(context.role)) {
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5, 1);
-    const [expired, expiring, trainers, incomeRows, paymentRows, auditRows] = await Promise.all([
-      supabase
-        .from("memberships")
-        .select("id", { count: "exact", head: true })
-        .eq("gym_id", context.gymId)
-        .eq("status", "active")
-        .lt("end_date", today()),
-      supabase
-        .from("memberships")
-        .select("id", { count: "exact", head: true })
-        .eq("gym_id", context.gymId)
-        .eq("status", "active")
-        .gte("end_date", today())
-        .lte("end_date", inDays(7)),
-      supabase
-        .from("trainers")
-        .select("id", { count: "exact", head: true })
-        .eq("gym_id", context.gymId)
-        .eq("status", "active"),
-      supabase
-        .from("payments")
-        .select("amount, paid_at")
-        .eq("gym_id", context.gymId)
-        .eq("status", "confirmed")
-        .gte("paid_at", sixMonthsAgo.toISOString()),
-      supabase
-        .from("payments")
-        .select("id, student_id, amount, paid_at")
-        .eq("gym_id", context.gymId)
-        .eq("status", "confirmed")
-        .order("paid_at", { ascending: false })
-        .limit(5),
-      supabase
-        .from("audit_logs")
-        .select("id, action, entity_type, created_at")
-        .eq("gym_id", context.gymId)
-        .order("created_at", { ascending: false })
-        .limit(6),
-    ]);
-
-    const studentIds = Array.from(
-      new Set((paymentRows.data ?? []).map((payment) => payment.student_id)),
-    );
-    const studentRows = studentIds.length
-      ? await supabase.from("students").select("id, first_name, last_name").in("id", studentIds)
-      : { data: [] };
-    const studentNames = new Map(
-      (studentRows.data ?? []).map((s) => [s.id, `${s.first_name} ${s.last_name}`]),
-    );
-
+  if (admin) {
+    const paymentRows = (paymentsRes.data ?? []) as unknown as PaymentWithStudent[];
     expiredCount = expired.count ?? 0;
     expiringCount = expiring.count ?? 0;
     trainersCount = trainers.count ?? 0;
     const monthStart = `${today().slice(0, 8)}01T00:00:00.000Z`;
-    monthIncome = (incomeRows.data ?? [])
+    monthIncome = paymentRows
       .filter((row) => row.paid_at >= monthStart)
       .reduce((total, row) => total + row.amount, 0);
-    incomeSeries = buildIncomeSeries(incomeRows.data ?? []);
+    incomeSeries = buildIncomeSeries(paymentRows);
 
-    recentPayments = (paymentRows.data ?? []).map((payment) => ({
+    recentPayments = paymentRows.slice(0, 5).map((payment) => ({
       id: payment.id,
-      student: studentNames.get(payment.student_id) ?? "Socio",
+      student: payment.students
+        ? `${payment.students.first_name} ${payment.students.last_name}`.trim()
+        : "Socio",
       amount: payment.amount,
       paidAt: payment.paid_at,
     }));
@@ -180,7 +193,6 @@ export default async function PanelPage() {
     }));
   }
 
-  const admin = isAdminRole(context.role);
   const alertsTotal = expiredCount + expiringCount;
 
   const kpis = [

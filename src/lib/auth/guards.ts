@@ -19,37 +19,18 @@ export type AuthContext = {
  */
 export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-  if (userError || !user) return null;
 
-  // Las tres consultas dependen solo de la sesión (auth.uid() en RLS), así que
-  // pueden ejecutarse en paralelo en una sola ronda de red.
-  const [{ data: gymId, error: gymError }, { data: isSuperAdmin }, { data: memberships, error: roleError }] =
-    await Promise.all([
-      supabase.rpc("current_gym_id"),
-      supabase.rpc("is_super_admin"),
-      supabase
-        .from("gym_members")
-        .select("gym_id, role")
-        .eq("user_id", user.id)
-        .eq("status", "active"),
-    ]);
+  // auth_context() resuelve gimnasio activo y rol (incluyendo super_admin) en
+  // una sola RPC; getUser()+RPC en paralelo cuestan un único RTT de auth.
+  const [
+    { data: { user }, error: userError },
+    { data: contextRows, error: contextError },
+  ] = await Promise.all([supabase.auth.getUser(), supabase.rpc("auth_context")]);
 
-  if (gymError || !gymId) return null;
+  const row = contextRows?.[0];
+  if (userError || !user || contextError || !row) return null;
 
-  // El rol de plataforma se resuelve desde cualquier gimnasio con membresía
-  // super_admin activa; nunca desde user_metadata del JWT.
-  if (isSuperAdmin === true) {
-    return { userId: user.id, email: user.email ?? null, gymId, role: "super_admin" };
-  }
-
-  const role = memberships?.find((member) => member.gym_id === gymId)?.role;
-  if (roleError || !role) return null;
-
-  return { userId: user.id, email: user.email ?? null, gymId, role };
+  return { userId: user.id, email: user.email ?? null, gymId: row.gym_id, role: row.role };
 });
 
 export async function requireAuth(): Promise<AuthContext> {
