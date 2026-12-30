@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createMiddlewareClient } from "@/lib/supabase/middleware";
 import { buildContentSecurityPolicy, sanitizeRedirectPath } from "@/lib/security";
+import { getSupabaseUrl } from "@/lib/env";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -28,7 +29,7 @@ export function shouldSkipSessionCheck(
 }
 
 function resolveSupabaseOrigin(): string | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const url = getSupabaseUrl();
   if (!url) return null;
   try {
     return new URL(url).origin;

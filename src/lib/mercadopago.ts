@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AppError } from "@/lib/errors";
 import { isAllowedMercadoPagoUrl } from "@/lib/security";
+import { getAppUrl } from "@/lib/env";
 import { fetchWithTimeout, PAYMENT_TIMEOUT_MS } from "@/lib/timeout";
 
 const API_BASE = "https://api.mercadopago.com";
@@ -29,7 +30,7 @@ function getConfig(): Config {
       "Mercado Pago no está configurado. Comunicate con el gimnasio para abonar tu membresía.",
     );
   }
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const appUrl = (getAppUrl() || "http://localhost:3000").replace(/\/$/, "");
   return { accessToken, webhookSecret, appUrl };
 }
 

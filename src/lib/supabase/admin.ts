@@ -1,4 +1,5 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/env";
 import type { Database } from "@/types/database";
 
 /**
@@ -11,10 +12,10 @@ export function createAdminClient() {
     throw new Error("createAdminClient solo puede ejecutarse en el servidor");
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = getSupabaseUrl();
+  const serviceRoleKey = getSupabaseServiceRoleKey();
   if (!url || !serviceRoleKey) {
-    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY");
+    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL (o SUPABASE_URL) o SUPABASE_SERVICE_ROLE_KEY");
   }
 
   return createSupabaseClient<Database>(url, serviceRoleKey, {

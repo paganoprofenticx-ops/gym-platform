@@ -1,20 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/env";
 import type { Database } from "@/types/database";
-
-function env(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Variable de entorno faltante: ${name}`);
-  return value;
-}
 
 /** Cliente de sesión para Server Components, Server Actions y Route Handlers. */
 export async function createClient() {
   const cookieStore = await cookies();
+  const url = getSupabaseUrl();
+  const anonKey = getSupabaseAnonKey();
+  if (!url || !anonKey) {
+    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL (o SUPABASE_URL) y NEXT_PUBLIC_SUPABASE_ANON_KEY (o SUPABASE_ANON_KEY)");
+  }
 
   return createServerClient<Database>(
-    env("NEXT_PUBLIC_SUPABASE_URL"),
-    env("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+    url,
+    anonKey,
     {
       cookies: {
         getAll() {

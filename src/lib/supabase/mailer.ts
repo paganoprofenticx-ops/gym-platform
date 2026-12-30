@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { getSupabaseAnonKey, getSupabaseUrl } from "@/lib/env";
 
 /**
  * Cliente anónimo sin sesión ni PKCE, exclusivo para enviar correos de Auth
@@ -16,10 +17,10 @@ import { createClient } from "@supabase/supabase-js";
  * navegador, sin depender de cookies del remitente.
  */
 export function createAuthMailerClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = getSupabaseUrl();
+  const anonKey = getSupabaseAnonKey();
   if (!url || !anonKey) {
-    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY");
+    throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL (o SUPABASE_URL) o NEXT_PUBLIC_SUPABASE_ANON_KEY (o SUPABASE_ANON_KEY)");
   }
 
   return createClient(url, anonKey, {

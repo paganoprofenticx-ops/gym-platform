@@ -7,6 +7,8 @@
  * - Rate limiting sliding-window en memoria para rutas y Server Actions sensibles
  */
 
+import { getAppUrl } from "@/lib/env";
+
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /** Permite solo rutas relativas internas seguras (ej. `/mi`, `/panel?tab=1`). */
@@ -27,7 +29,7 @@ export function sanitizeRedirectPath(raw: string | null | undefined, fallback = 
 
 /** Resuelve el origin confiable de la app sin confiar ciegamente en `Host`. */
 export function getTrustedAppOrigin(fallbackOrigin: string): string {
-  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const configured = getAppUrl();
   if (configured) {
     try {
       return new URL(configured).origin;
