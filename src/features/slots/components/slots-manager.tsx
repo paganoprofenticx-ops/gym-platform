@@ -530,16 +530,18 @@ export function SlotsManager({
               </FormField>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <FormField label="Hora inicio" htmlFor="slot_time">
-                <Input
-                  id="slot_time"
-                  type="time"
-                  value={form.start_time}
-                  onChange={(e) => setForm((f) => ({ ...f, start_time: e.target.value }))}
-                  disabled={saving}
-                />
-              </FormField>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="col-span-2 sm:col-span-1">
+                <FormField label="Hora inicio" htmlFor="slot_time">
+                  <Input
+                    id="slot_time"
+                    type="time"
+                    value={form.start_time}
+                    onChange={(e) => setForm((f) => ({ ...f, start_time: e.target.value }))}
+                    disabled={saving}
+                  />
+                </FormField>
+              </div>
               <FormField label="Duración (min)" htmlFor="slot_duration">
                 <Input
                   id="slot_duration"

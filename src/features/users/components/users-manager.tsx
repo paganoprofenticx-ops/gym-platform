@@ -214,8 +214,8 @@ export function UsersManager({
           description="Invitá al primer administrador, entrenador o alumno."
         />
       ) : (
-        <div className="kinetic-surface overflow-x-auto rounded-2xl">
-          <table className="w-full min-w-[760px] text-left text-sm">
+        <div className="kinetic-mobile-cards kinetic-surface overflow-visible rounded-2xl sm:overflow-x-auto">
+          <table className="w-full min-w-0 text-left text-sm sm:min-w-[760px]">
             <thead className="border-b border-white/[0.07] font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Usuario</th>
@@ -232,7 +232,7 @@ export function UsersManager({
                 const isPendingInvite = member.confirmed === false;
                 return (
                   <tr key={member.id} className="transition-colors hover:bg-white/[0.025]">
-                    <td className="px-4 py-3">
+                    <td data-label="Usuario" className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/12 font-mono text-xs font-bold text-primary">
                           {getInitials(member.full_name || "U", member.email?.split("@")[0] ?? "")}
@@ -250,7 +250,7 @@ export function UsersManager({
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Acceso" className="px-4 py-3">
                       {isPendingInvite ? (
                         <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-300">
                           Pendiente
@@ -262,7 +262,7 @@ export function UsersManager({
                         </Badge>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Rol" className="px-4 py-3">
                       <select
                         aria-label={`Rol de ${member.email ?? member.full_name}`}
                         value={member.role}
@@ -277,7 +277,7 @@ export function UsersManager({
                         ))}
                       </select>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Estado" className="px-4 py-3">
                       <select
                         aria-label={`Estado de ${member.email ?? member.full_name}`}
                         value={member.status}
@@ -292,11 +292,11 @@ export function UsersManager({
                         ))}
                       </select>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                    <td data-label="Ingreso" className="px-4 py-3 font-mono text-xs text-muted-foreground">
                       {formatDate(member.joined_at)}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td data-label="" className="px-4 py-3 text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
                         {!isSelf && member.email ? (
                           <Button
                             size="sm"

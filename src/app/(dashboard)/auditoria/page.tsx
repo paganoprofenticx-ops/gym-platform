@@ -83,7 +83,7 @@ export default async function AuditPage({
       </div>
 
       <form method="GET" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
-        <div className="relative min-w-[180px] flex-1">
+        <div className="relative w-full min-w-0 flex-1 sm:min-w-[180px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             name="entity"
@@ -117,8 +117,8 @@ export default async function AuditPage({
       </form>
 
       {logs?.length ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[720px] text-left text-sm">
+        <div className="kinetic-mobile-cards overflow-visible rounded-xl border border-border bg-card sm:overflow-x-auto">
+          <table className="w-full min-w-0 text-left text-sm sm:min-w-[720px]">
             <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Fecha</th>
@@ -131,20 +131,20 @@ export default async function AuditPage({
             <tbody className="divide-y divide-border">
               {logs.map((log) => (
                 <tr key={log.id} className="hover:bg-accent/40">
-                  <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                  <td data-label="Fecha" className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
                     {formatDateTime(log.created_at)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Acción" className="px-4 py-3">
                     <Badge variant="outline">{auditActionLabel(log.action)}</Badge>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Entidad" className="px-4 py-3">
                     <p className="font-medium">{auditEntityLabel(log.entity_type)}</p>
                     <p className="font-mono text-[10px] text-muted-foreground">{log.entity_type}</p>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">
+                  <td data-label="Actor" className="px-4 py-3 text-muted-foreground">
                     {log.actor_user_id ? (actorNames.get(log.actor_user_id) ?? "Usuario") : "Sistema"}
                   </td>
-                  <td className="max-w-xs truncate px-4 py-3 font-mono text-xs text-muted-foreground">
+                  <td data-label="Detalle" className="max-w-xs truncate px-4 py-3 font-mono text-xs text-muted-foreground">
                     {log.entity_id ?? "—"}
                   </td>
                 </tr>
@@ -161,7 +161,7 @@ export default async function AuditPage({
       )}
 
       {totalPages > 1 ? (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
           <span>
             Página {page} de {totalPages} · {total} eventos
           </span>

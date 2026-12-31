@@ -4,6 +4,7 @@ import { UserRound } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
 import { SignOutButton } from "@/components/shared/sign-out-button";
 import { DashboardNav } from "@/features/dashboard/components/nav";
+import { DashboardMobileNav } from "@/features/dashboard/components/mobile-nav";
 import { getDashboardIdentity } from "@/features/dashboard/queries";
 import { Badge } from "@/components/ui/badge";
 import { requireRole } from "@/lib/auth/guards";
@@ -28,8 +29,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               <span className="size-1.5 shrink-0 rounded-full bg-primary animate-kinetic-pulse" />
               <p className="truncate font-display text-sm font-semibold">{gymName ?? "Gimnasio"}</p>
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              <Badge>{roleLabel(context.role)}</Badge>
+            <div className="mt-2 flex min-w-0 items-center gap-2">
+              <Badge className="shrink-0">{roleLabel(context.role)}</Badge>
               <span className="truncate text-xs text-muted-foreground" title={displayName}>
                 {displayName}
               </span>
@@ -56,10 +57,26 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="kinetic-glass sticky top-0 z-20 border-b lg:hidden">
-          <div className="flex h-14 items-center justify-between px-4">
-            <Brand compact />
-            <div className="flex items-center gap-2">
+        {/* Sin backdrop-filter: evita que el header sea bloque contenedor de los
+            elementos `fixed` del menú móvil (drawer y barra inferior). */}
+        <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#0a0d11]/95 lg:hidden">
+          <div className="flex h-14 items-center justify-between gap-2 px-3">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <DashboardMobileNav
+                role={context.role}
+                gymName={gymName}
+                displayName={displayName}
+                email={context.email}
+              />
+              <Brand compact />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold leading-tight">{gymName ?? "Gimnasio"}</p>
+                <p className="truncate font-mono text-[9px] uppercase tracking-wider text-primary">
+                  {roleLabel(context.role)}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
               <Link
                 href="/perfil"
                 prefetch={false}
@@ -68,15 +85,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               >
                 <UserRound className="size-4" />
               </Link>
-              <Badge>{roleLabel(context.role)}</Badge>
               <SignOutButton compact />
             </div>
           </div>
-          <div className="px-3 pb-2.5">
-            <DashboardNav role={context.role} orientation="horizontal" />
-          </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 animate-kinetic-rise">
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 animate-kinetic-rise">
           {children}
         </main>
       </div>

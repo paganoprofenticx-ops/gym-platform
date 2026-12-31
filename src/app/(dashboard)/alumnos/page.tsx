@@ -77,7 +77,7 @@ export default async function StudentsPage({
   return (
     <div className="space-y-4">
       <form method="GET" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
-        <div className="relative min-w-[200px] flex-1">
+        <div className="relative w-full min-w-0 flex-1 sm:min-w-[200px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             name="q"
@@ -91,14 +91,14 @@ export default async function StudentsPage({
           name="status"
           defaultValue={status}
           aria-label="Filtrar por estado"
-          className="h-11 rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
         >
           <option value="">Todos los estados</option>
           <option value="active">Activos</option>
           <option value="inactive">Inactivos</option>
           <option value="suspended">Suspendidos</option>
         </select>
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="secondary" className="flex-1 sm:flex-none">
           Filtrar
         </Button>
         {q || status ? (
@@ -116,7 +116,7 @@ export default async function StudentsPage({
       />
 
       {totalPages > 1 ? (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
           <span>
             Página {page} de {totalPages} · {total} alumnos
           </span>

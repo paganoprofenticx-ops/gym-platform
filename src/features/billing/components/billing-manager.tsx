@@ -128,13 +128,14 @@ export function BillingManager({
 
       {tab === "planes" ? (
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Planes de membresía</CardTitle>
               <CardDescription>Precios en ARS y duración de cada abono.</CardDescription>
             </div>
             <Button
               size="sm"
+              className="sm:shrink-0"
               onClick={() => {
                 setEditingPlan(null);
                 setPlanFormOpen(true);
@@ -186,12 +187,12 @@ export function BillingManager({
 
       {tab === "membresias" ? (
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Membresías de alumnos</CardTitle>
               <CardDescription>Vencimientos, renovaciones y cancelaciones.</CardDescription>
             </div>
-            <Button size="sm" onClick={() => setMembershipFormOpen(true)}>
+            <Button size="sm" className="sm:shrink-0" onClick={() => setMembershipFormOpen(true)}>
               <Plus /> Asignar membresía
             </Button>
           </CardHeader>
@@ -237,14 +238,14 @@ export function BillingManager({
 
       {tab === "pagos" ? (
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Historial de pagos</CardTitle>
               <CardDescription>
                 Cobros manuales y pagos verificados por Mercado Pago (webhook firmado).
               </CardDescription>
             </div>
-            <Button size="sm" onClick={() => setPaymentFormOpen(true)}>
+            <Button size="sm" className="sm:shrink-0" onClick={() => setPaymentFormOpen(true)}>
               <Plus /> Registrar pago
             </Button>
           </CardHeader>

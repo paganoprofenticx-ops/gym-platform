@@ -101,8 +101,8 @@ export function StudentsManager({
           description="Ajustá los filtros o cargá el primer alumno del gimnasio."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[680px] text-left text-sm">
+        <div className="kinetic-mobile-cards overflow-visible rounded-xl border border-border bg-card sm:overflow-x-auto">
+          <table className="w-full min-w-0 text-left text-sm sm:min-w-[680px]">
             <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Alumno</th>
@@ -117,7 +117,7 @@ export function StudentsManager({
                 const trainer = trainers.find((t) => t.id === student.trainer_id);
                 return (
                   <tr key={student.id} className="hover:bg-accent/40">
-                    <td className="px-4 py-3">
+                    <td data-label="Alumno" className="px-4 py-3">
                       <Link href={`/alumnos/${student.id}`} className="flex items-center gap-3 hover:underline">
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                           {getInitials(student.first_name, student.last_name)}
@@ -132,16 +132,16 @@ export function StudentsManager({
                         </span>
                       </Link>
                     </td>
-                    <td className="px-4 py-3 tabular-nums text-muted-foreground">{student.dni}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                    <td data-label="DNI" className="px-4 py-3 tabular-nums text-muted-foreground">{student.dni}</td>
+                    <td data-label="Entrenador" className="px-4 py-3 text-muted-foreground">
                       {trainer ? `${trainer.first_name} ${trainer.last_name}` : "Sin asignar"}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Estado" className="px-4 py-3">
                       <Badge variant={statusVariant(student.status)}>{STATUS_LABEL[student.status]}</Badge>
                     </td>
                     {canWrite ? (
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-1">
+                      <td data-label="" className="px-4 py-3">
+                        <div className="flex flex-wrap justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="icon"

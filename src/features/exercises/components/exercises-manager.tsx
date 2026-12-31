@@ -131,7 +131,7 @@ export function ExercisesManager({
       {tab === "exercises" ? (
         <>
           <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-[200px] flex-1">
+            <div className="relative w-full min-w-0 flex-1 sm:min-w-[200px]">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
@@ -145,7 +145,7 @@ export function ExercisesManager({
               value={categoryFilter}
               onChange={(event) => setCategoryFilter(event.target.value)}
               aria-label="Filtrar por categoría"
-              className="h-11 rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
             >
               <option value="">Todas las categorías</option>
               {categories.map((category) => (
@@ -163,8 +163,8 @@ export function ExercisesManager({
               description="Cargá ejercicios o ajustá los filtros de búsqueda."
             />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border bg-card">
-              <table className="w-full min-w-[640px] text-left text-sm">
+            <div className="kinetic-mobile-cards overflow-visible rounded-xl border border-border bg-card sm:overflow-x-auto">
+              <table className="w-full min-w-0 text-left text-sm sm:min-w-[640px]">
                 <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3">Ejercicio</th>
@@ -178,24 +178,24 @@ export function ExercisesManager({
                 <tbody className="divide-y divide-border">
                   {filtered.map((exercise) => (
                     <tr key={exercise.id} className="hover:bg-accent/40">
-                      <td className="px-4 py-3">
+                      <td data-label="Ejercicio" className="px-4 py-3">
                         <p className="font-medium">{exercise.name}</p>
                         {exercise.equipment.length ? (
                           <p className="text-xs text-muted-foreground">{exercise.equipment.join(", ")}</p>
                         ) : null}
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground">
+                      <td data-label="Categoría" className="px-4 py-3 text-muted-foreground">
                         {exercise.category_id ? (categoryNames.get(exercise.category_id) ?? "—") : "—"}
                       </td>
-                      <td className="px-4 py-3">{exercise.primary_muscle}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{exercise.exercise_type}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Músculo" className="px-4 py-3">{exercise.primary_muscle}</td>
+                      <td data-label="Tipo" className="px-4 py-3 text-muted-foreground">{exercise.exercise_type}</td>
+                      <td data-label="Estado" className="px-4 py-3">
                         <Badge variant={exercise.is_active ? "default" : "outline"}>
                           {exercise.is_active ? "Activo" : "Inactivo"}
                         </Badge>
                       </td>
                       {canWrite ? (
-                        <td className="px-4 py-3">
+                        <td data-label="" className="px-4 py-3">
                           <div className="flex justify-end gap-1">
                             <Button
                               variant="ghost"

@@ -63,42 +63,19 @@ function hasAccess(role: MemberRole, permission: Permission | Permission[]): boo
     : can(role, permission);
 }
 
+export function getDashboardNavItems(role: MemberRole): NavItem[] {
+  return NAV_ITEMS.filter((item) => hasAccess(role, item.permission));
+}
+
 export function DashboardNav({
   role,
-  orientation = "vertical",
+  onNavigate,
 }: {
   role: MemberRole;
-  orientation?: "vertical" | "horizontal";
+  onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const items = NAV_ITEMS.filter((item) => hasAccess(role, item.permission));
-
-  if (orientation === "horizontal") {
-    return (
-      <nav aria-label="Navegación principal" className="flex gap-1 overflow-x-auto pb-1">
-        {items.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              prefetch={false}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all",
-                active
-                  ? "bg-primary text-primary-foreground shadow-[0_0_16px_-4px_rgba(196,255,62,0.55)]"
-                  : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
-              )}
-            >
-              <item.icon className="size-3.5 shrink-0" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-    );
-  }
+  const items = getDashboardNavItems(role);
 
   return (
     <nav aria-label="Navegación principal" className="flex flex-col gap-5">
@@ -117,6 +94,7 @@ export function DashboardNav({
                   key={item.href}
                   href={item.href}
                   prefetch={false}
+                  onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "group relative flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150",

@@ -149,8 +149,8 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
       {gyms.length === 0 ? (
         <EmptyState icon={Building2} title="No hay gimnasios" description="Creá el primer gimnasio para empezar." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[720px] text-left text-sm">
+        <div className="kinetic-mobile-cards overflow-visible rounded-xl border border-border bg-card sm:overflow-x-auto">
+          <table className="w-full min-w-0 text-left text-sm sm:min-w-[720px]">
             <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Gimnasio</th>
@@ -164,24 +164,24 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
             <tbody className="divide-y divide-border">
               {gyms.map((gym) => (
                 <tr key={gym.id} className="hover:bg-accent/40">
-                  <td className="px-4 py-3">
+                  <td data-label="Gimnasio" className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{gym.name}</span>
                       {gym.id === activeGymId ? <Badge>Activo</Badge> : null}
                     </div>
                     <p className="text-xs text-muted-foreground">{gym.slug}</p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Admins" className="px-4 py-3">
                     <span className="inline-flex items-center gap-1">
                       <ShieldCheck className="size-4 text-muted-foreground" />
                       {gym.admins_count}
                     </span>
                   </td>
-                  <td className="px-4 py-3">{gym.members_count}</td>
-                  <td className="px-4 py-3">{gym.students_count}</td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">{formatDate(gym.created_at)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
+                  <td data-label="Miembros" className="px-4 py-3">{gym.members_count}</td>
+                  <td data-label="Alumnos" className="px-4 py-3">{gym.students_count}</td>
+                  <td data-label="Creado" className="px-4 py-3 text-xs text-muted-foreground">{formatDate(gym.created_at)}</td>
+                  <td data-label="" className="px-4 py-3">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <Button
                         size="sm"
                         variant="outline"
