@@ -143,43 +143,6 @@ export async function requestPasswordResetAction(
   }
 }
 
-/** Inicia flujo OAuth con Google; el callback valida que el usuario haya sido invitado a una sede. */
-export async function signInWithGoogleAction(): Promise<ActionResult<{ url: string }>> {
-  try {
-    const requestHeaders = await headers();
-    const ip = getClientIpFromHeaders(requestHeaders);
-    const rate = checkRateLimit({ key: `auth:google:ip:${ip}`, limit: 20, windowMs: 5 * 60_000 });
-    if (!rate.allowed) {
-      throw new AppError("RATE_LIMITED", "Demasiados intentos. Esperá unos minutos antes de reintentar");
-    }
-
-    const supabase = await createClient();
-    const appUrl = await resolveAppUrl();
-    const { data, error } = await withTimeout(
-      supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${appUrl}/api/auth/callback?next=/`,
-          queryParams: { prompt: "select_account" },
-        },
-      }),
-      DEFAULT_TIMEOUT_MS,
-      "No se pudo iniciar la conexión con Google a tiempo. Intentá nuevamente.",
-    );
-    if (error) throw error;
-    if (!data?.url) {
-      throw new AppError(
-        "SERVICE_UNAVAILABLE",
-        "El inicio de sesión con Google no está habilitado en este servidor.",
-      );
-    }
-
-    return success({ url: data.url });
-  } catch (error) {
-    return failure(error);
-  }
-}
-
 export async function updatePasswordAction(input: ResetPasswordInput): Promise<ActionResult> {
   try {
     const parsed = resetPasswordSchema.parse(input);
