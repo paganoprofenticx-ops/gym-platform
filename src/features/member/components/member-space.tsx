@@ -23,13 +23,7 @@ import { todayInTimeZone } from "@/lib/training/schedule";
 
 type Tab = "train" | "turnos" | "pass" | "history" | "membership" | "notifications";
 
-export function MemberSpace({
-  data,
-  paymentStatus,
-}: {
-  data: MemberHomeData;
-  paymentStatus?: string;
-}) {
+export function MemberSpace({ data }: { data: MemberHomeData }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("train");
   const online = useOnline();
@@ -218,7 +212,7 @@ export function MemberSpace({
         ) : null}
 
         {tab === "membership" ? (
-          <MembershipPanel data={data} paymentStatus={paymentStatus} />
+          <MembershipPanel data={data} />
         ) : null}
 
         {tab === "notifications" ? (

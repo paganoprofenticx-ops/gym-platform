@@ -160,7 +160,7 @@ try {
   if (actionNames.some((name) => !billingActions.has(name))) throw new Error("Faltan Server Actions de facturación");
 
   const checkoutActions = await findActionIds(studentCookie, "/mi", ["startCheckoutAction"]);
-  check("Se resuelve startCheckoutAction en /mi", Boolean(checkoutActions.get("startCheckoutAction")));
+  check("/mi no expone checkout online al alumno", !checkoutActions.has("startCheckoutAction"));
 
   const planResult = await callAction(adminCookie, billingActions.get("saveMembershipPlanAction"), [
     {
@@ -257,8 +257,6 @@ try {
   const webhookEventsRead = await studentClient.from("webhook_events").select("id");
   check("RLS impide leer webhook_events al alumno", Boolean(webhookEventsRead.error));
 
-  const checkoutResult = await callAction(studentCookie, checkoutActions.get("startCheckoutAction"), [plan.id], "/mi");
-  check("Sin credenciales MP no se simula checkout", checkoutResult.includes('"ok":false') && checkoutResult.includes("no está configurado"), checkoutResult.slice(0, 220));
   const webhookRes = await fetch(`${appUrl}/api/webhooks/mercadopago`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

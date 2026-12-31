@@ -25,7 +25,7 @@ No se inventan credenciales ni se simula el funcionamiento de servicios externos
 
 ## Etapa 5 — Mercado Pago
 
-Checkout Pro real (`POST /checkout/preferences` con `binary_mode: true`) + webhook en `/api/webhooks/mercadopago`. Requiere `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` (solo servidor). El webhook valida `x-signature` (HMAC-SHA256 sobre `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` con tolerancia de 10 min), registra el evento en `webhook_events` para idempotencia, consulta `GET /v1/payments/{id}` y solo confirma pagos `approved` con `external_reference`, importe y moneda coincidentes. Sin credenciales los botones de pago online no se muestran y el endpoint responde `503`: nunca se simulan cobros.
+El checkout de alumnos fue retirado: los pagos se hacen en el local y los registra el admin manualmente. El webhook en `/api/webhooks/mercadopago` se conserva para cobros online preexistentes y requiere `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` (solo servidor). Valida `x-signature` (HMAC-SHA256 sobre `id:<data.id>;request-id:<x-request-id>;ts:<ts>;` con tolerancia de 10 min), registra el evento en `webhook_events` para idempotencia, consulta `GET /v1/payments/{id}` y solo confirma pagos `approved` con `external_reference`, importe y moneda coincidentes. Sin credenciales el endpoint responde `503`: nunca se simulan cobros.
 
 ## Configuración de Auth
 

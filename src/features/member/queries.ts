@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/guards";
 import { getMemberIdentity } from "@/features/member/identity";
-import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 import { getVapidPublicKey, isPushConfigured } from "@/lib/push/config";
 import { addDays, todayInTimeZone } from "@/lib/training/schedule";
 import type {
@@ -133,7 +132,6 @@ export type MemberHomeData = {
     provider: string | null;
     method: string;
   }[];
-  mercadopagoConfigured: boolean;
   pushPublicKey: string | null;
   pushEnabled: boolean;
   sessions: {
@@ -413,7 +411,6 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       provider: payment.provider,
       method: payment.method,
     })),
-    mercadopagoConfigured: isMercadoPagoConfigured(),
     pushPublicKey: isPushConfigured() ? getVapidPublicKey() : null,
     pushEnabled: (pushRows?.length ?? 0) > 0,
     sessions: sessions.map((session) => {

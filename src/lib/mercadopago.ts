@@ -1,7 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AppError } from "@/lib/errors";
-import { isAllowedMercadoPagoUrl } from "@/lib/security";
-import { resolveAppUrl } from "@/lib/app-url";
 import { fetchWithTimeout, PAYMENT_TIMEOUT_MS } from "@/lib/timeout";
 
 const API_BASE = "https://api.mercadopago.com";
@@ -11,7 +9,6 @@ const MAX_SIGNATURE_AGE_MS = 10 * 60 * 1000;
 type Config = {
   accessToken: string;
   webhookSecret: string;
-  appUrl: string;
 };
 
 export function isMercadoPagoConfigured(): boolean {
@@ -30,8 +27,7 @@ async function getConfig(): Promise<Config> {
       "Mercado Pago no está configurado. Comunicate con el gimnasio para abonar tu membresía.",
     );
   }
-  const appUrl = await resolveAppUrl();
-  return { accessToken, webhookSecret, appUrl };
+  return { accessToken, webhookSecret };
 }
 
 /** Verifica la firma `x-signature` de Mercado Pago (HMAC-SHA256 sobre el manifest canónico). */
@@ -68,62 +64,6 @@ export function verifyWebhookSignature(params: {
   const numericTs = Number(ts);
   const tsMs = numericTs < 1e12 ? numericTs * 1000 : numericTs;
   return Math.abs(nowMs - tsMs) <= MAX_SIGNATURE_AGE_MS;
-}
-
-export type CheckoutPreference = {
-  id: string;
-  init_point: string;
-};
-
-/** Crea una preferencia real de Checkout Pro; nunca simula un cobro. */
-export async function createCheckoutPreference(params: {
-  planName: string;
-  amount: number;
-  externalReference: string;
-}): Promise<CheckoutPreference> {
-  const { accessToken, appUrl } = await getConfig();
-  const response = await fetchWithTimeout(
-    `${API_BASE}/checkout/preferences`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": `pref-${params.externalReference}`,
-      },
-      body: JSON.stringify({
-        items: [
-          {
-            title: `Membresía ${params.planName}`,
-            quantity: 1,
-            unit_price: params.amount,
-            currency_id: "ARS",
-          },
-        ],
-        external_reference: params.externalReference,
-        binary_mode: true,
-        back_urls: {
-          success: `${appUrl}/mi?pago=exito`,
-          pending: `${appUrl}/mi?pago=pendiente`,
-          failure: `${appUrl}/mi?pago=rechazado`,
-        },
-        auto_return: "approved",
-        notification_url: `${appUrl}/api/webhooks/mercadopago`,
-      }),
-      cache: "no-store",
-    },
-    PAYMENT_TIMEOUT_MS,
-    "Mercado Pago tardó demasiado en responder. Intentá nuevamente en unos instantes.",
-  );
-
-  if (!response.ok) {
-    throw new AppError("UNKNOWN", "No se pudo iniciar el cobro en Mercado Pago");
-  }
-  const data = (await response.json()) as { id?: string; init_point?: string };
-  if (!data.id || !data.init_point || !isAllowedMercadoPagoUrl(data.init_point)) {
-    throw new AppError("UNKNOWN", "Mercado Pago no devolvió un enlace de pago válido");
-  }
-  return { id: data.id, init_point: data.init_point };
 }
 
 export type MercadoPagoPayment = {

@@ -1,18 +1,15 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireActionPermission, requireRole } from "@/lib/auth/guards";
+import { requireActionPermission } from "@/lib/auth/guards";
 import { logSystemAudit } from "@/lib/audit";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
-import { isMercadoPagoConfigured, createCheckoutPreference } from "@/lib/mercadopago";
 import { isPushConfigured } from "@/lib/push/config";
 import { sendPushToUser } from "@/lib/push/deliver";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { uuidSchema } from "@/lib/validation/common";
 import {
-  checkoutSchema,
   membershipPlanSchema,
   membershipSchema,
   paymentSchema,
@@ -310,53 +307,3 @@ export async function voidPaymentAction(paymentId: string): Promise<ActionResult
   }
 }
 
-/** Inicia un checkout real de Mercado Pago para la renovación/compra del alumno. */
-export async function startCheckoutAction(planId: string): Promise<ActionResult<{ initPoint: string }>> {
-  try {
-    const context = await requireRole("student");
-    const parsed = checkoutSchema.parse({ plan_id: planId });
-    if (!isMercadoPagoConfigured()) {
-      throw new AppError(
-        "UNKNOWN",
-        "Mercado Pago no está configurado. Comunicate con el gimnasio para abonar tu membresía.",
-      );
-    }
-    const supabase = await createClient();
-    const { data: plan } = await supabase
-      .from("membership_plans")
-      .select("id, name, price, is_active")
-      .eq("gym_id", context.gymId)
-      .eq("id", parsed.plan_id)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (!plan) throw new AppError("NOT_FOUND", "El plan no está disponible");
-
-    const { data: studentId, error: studentError } = await supabase.rpc("my_student_id");
-    if (studentError) throw studentError;
-    if (!studentId) throw new AppError("FORBIDDEN", "Tu usuario no está vinculado a un alumno");
-
-    const externalReference = randomUUID();
-    const { error: paymentError } = await supabase.from("payments").insert({
-      gym_id: context.gymId,
-      student_id: studentId,
-      plan_id: plan.id,
-      amount: plan.price,
-      currency: "ARS",
-      method: "mercadopago",
-      provider: "mercadopago",
-      external_reference: externalReference,
-      status: "pending",
-      notes: `Checkout plan ${plan.name}`,
-    });
-    if (paymentError) throw paymentError;
-
-    const preference = await createCheckoutPreference({
-      planName: plan.name,
-      amount: Number(plan.price),
-      externalReference,
-    });
-    return success({ initPoint: preference.init_point });
-  } catch (error) {
-    return failure(error);
-  }
-}

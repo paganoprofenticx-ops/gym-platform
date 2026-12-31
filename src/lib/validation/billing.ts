@@ -64,7 +64,3 @@ export const paymentSchema = z
   );
 
 export type PaymentInput = z.infer<typeof paymentSchema>;
-
-export const checkoutSchema = z.object({
-  plan_id: uuidSchema,
-});
