@@ -8,7 +8,13 @@ import { requireActionPermission } from "@/lib/auth/guards";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { uuidSchema } from "@/lib/validation/common";
 import { createGymOwnerSchema, type CreateGymOwnerInput } from "@/lib/validation/auth";
-import { gymSchema, type GymInput } from "@/lib/validation/gym";
+import {
+  gymSchema,
+  gymUpdateSchema,
+  isValidGymLogoPath,
+  type GymInput,
+  type GymUpdateInput,
+} from "@/lib/validation/gym";
 
 /** Crea un gimnasio y registra al super_admin actual como dueño de plataforma. */
 export async function createGymAction(input: GymInput): Promise<ActionResult<string>> {
@@ -53,22 +59,42 @@ export async function createGymAction(input: GymInput): Promise<ActionResult<str
   }
 }
 
-export async function updateGymAction(gymId: string, input: GymInput): Promise<ActionResult> {
+export async function updateGymAction(gymId: string, input: GymUpdateInput): Promise<ActionResult> {
   try {
     const context = await requireActionPermission("gyms:manage");
     const id = uuidSchema.parse(gymId);
-    const parsed = gymSchema.parse(input);
+    const parsed = gymUpdateSchema.parse(input);
+    if (parsed.logo_path && !isValidGymLogoPath(id, parsed.logo_path)) {
+      throw new AppError("VALIDATION_ERROR", "La ruta del logo no es válida");
+    }
     const admin = createAdminClient();
+
+    const { data: previousGym, error: previousGymError } = await admin
+      .from("gyms")
+      .select("logo_path")
+      .eq("id", id)
+      .maybeSingle();
+    if (previousGymError) throw previousGymError;
+    if (!previousGym) throw new AppError("NOT_FOUND", "No se encontró el gimnasio");
 
     const { error } = await admin
       .from("gyms")
-      .update({ name: parsed.name, slug: parsed.slug })
+      .update({ name: parsed.name, slug: parsed.slug, logo_path: parsed.logo_path })
       .eq("id", id);
     if (error) {
       if (error.code === "23505") {
         throw new AppError("CONFLICT", "Ese identificador (slug) ya está en uso");
       }
       throw error;
+    }
+
+    if (previousGym.logo_path && previousGym.logo_path !== parsed.logo_path) {
+      const { error: removeError } = await admin.storage
+        .from("gym-logos")
+        .remove([previousGym.logo_path]);
+      if (removeError) {
+        console.error("[gyms] No se pudo eliminar el logo anterior", removeError.message);
+      }
     }
 
     await logSystemAudit({

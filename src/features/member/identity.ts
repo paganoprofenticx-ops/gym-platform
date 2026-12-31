@@ -4,6 +4,8 @@ import type { EntityStatus } from "@/types/database";
 
 export type MemberIdentity = {
   student: { id: string; first_name: string; last_name: string; status: EntityStatus } | null;
+  gymName: string | null;
+  gymLogoUrl: string | null;
   displayName: string;
 };
 
@@ -11,7 +13,7 @@ export type MemberIdentity = {
 export const getMemberIdentity = cache(
   async (userId: string, gymId: string, email: string | null): Promise<MemberIdentity> => {
     const supabase = await createClient();
-    const [{ data: student }, { data: profile }] = await Promise.all([
+    const [{ data: student }, { data: profile }, { data: gym }] = await Promise.all([
       supabase
         .from("students")
         .select("id, first_name, last_name, status")
@@ -19,6 +21,7 @@ export const getMemberIdentity = cache(
         .eq("gym_id", gymId)
         .maybeSingle(),
       supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+      supabase.from("gyms").select("name, logo_path").eq("id", gymId).maybeSingle(),
     ]);
 
     const firstName = (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0];
@@ -30,6 +33,10 @@ export const getMemberIdentity = cache(
             last_name: student.last_name,
             status: student.status,
           }
+        : null,
+      gymName: gym?.name ?? null,
+      gymLogoUrl: gym?.logo_path
+        ? supabase.storage.from("gym-logos").getPublicUrl(gym.logo_path).data.publicUrl
         : null,
       displayName:
         student?.first_name?.trim() || firstName || email?.split("@")[0] || "atleta",

@@ -26,13 +26,16 @@ import {
   updateGymAction,
 } from "@/features/gyms/actions";
 import { createGymOwnerSchema } from "@/lib/validation/auth";
-import { gymSchema } from "@/lib/validation/gym";
+import { gymSchema, gymUpdateSchema } from "@/lib/validation/gym";
 import { formatDate } from "@/lib/utils";
+import { GymLogoUpload } from "@/features/gyms/components/gym-logo-upload";
 
 export type GymRow = {
   id: string;
   name: string;
   slug: string;
+  logo_path: string | null;
+  logo_url: string | null;
   created_at: string;
   members_count: number;
   admins_count: number;
@@ -45,6 +48,8 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
   const [editing, setEditing] = useState<GymRow | undefined>();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [logoPath, setLogoPath] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [ownerGym, setOwnerGym] = useState<GymRow | undefined>();
   const [ownerName, setOwnerName] = useState("");
@@ -93,21 +98,26 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
     setEditing(gym);
     setName(gym?.name ?? "");
     setSlug(gym?.slug ?? "");
+    setLogoPath(gym?.logo_path ?? null);
+    setLogoUrl(gym?.logo_url ?? null);
     setFormError(null);
     setFormOpen(true);
   }
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    const parsed = gymSchema.safeParse({ name, slug });
+    const parsed = editing
+      ? gymUpdateSchema.safeParse({ name, slug, logo_path: logoPath })
+      : gymSchema.safeParse({ name, slug });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? "Revisá los datos");
       return;
     }
+    const values = { name: parsed.data.name, slug: parsed.data.slug };
     startTransition(async () => {
       const result = editing
-        ? await updateGymAction(editing.id, parsed.data)
-        : await createGymAction(parsed.data);
+        ? await updateGymAction(editing.id, { ...values, logo_path: logoPath })
+        : await createGymAction(values);
       if (!result.ok) {
         setFormError(result.error.message);
         return;
@@ -254,6 +264,17 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                 placeholder="kinetic"
               />
             </FormField>
+            {editing ? (
+              <GymLogoUpload
+                gymId={editing.id}
+                logoPath={logoPath}
+                logoUrl={logoUrl}
+                onChange={({ path, url }) => {
+                  setLogoPath(path);
+                  setLogoUrl(url);
+                }}
+              />
+            ) : null}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={pending}>
                 Cancelar

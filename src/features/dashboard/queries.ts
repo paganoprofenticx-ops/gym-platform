@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type DashboardIdentity = {
   gymName: string | null;
+  gymLogoUrl: string | null;
   displayName: string;
 };
 
@@ -14,7 +15,7 @@ export const getDashboardIdentity = cache(
   async (userId: string, gymId: string, email: string | null): Promise<DashboardIdentity> => {
     const supabase = await createClient();
     const [{ data: gym }, { data: profile }, { data: trainer }] = await Promise.all([
-      supabase.from("gyms").select("name").eq("id", gymId).maybeSingle(),
+      supabase.from("gyms").select("name, logo_path").eq("id", gymId).maybeSingle(),
       supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
       supabase
         .from("trainers")
@@ -26,6 +27,9 @@ export const getDashboardIdentity = cache(
 
     return {
       gymName: gym?.name ?? null,
+      gymLogoUrl: gym?.logo_path
+        ? supabase.storage.from("gym-logos").getPublicUrl(gym.logo_path).data.publicUrl
+        : null,
       displayName:
         trainer?.first_name?.trim() ||
         (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0] ||

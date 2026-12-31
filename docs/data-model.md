@@ -1,6 +1,6 @@
 # Modelo de datos
 
-Fuentes de verdad: `supabase/migrations/0001_schema.sql` ... `0006_storage.sql`, y `src/types/database.ts`.
+Fuentes de verdad: `supabase/migrations/0001_schema.sql` ... las migraciones actuales, y `src/types/database.ts`.
 
 ## Grupos de entidades
 
@@ -22,6 +22,7 @@ Fuentes de verdad: `supabase/migrations/0001_schema.sql` ... `0006_storage.sql`,
 - `routines.version` incrementa al publicar; las rutinas anteriores pasan a `archived` para conservar el historial del alumno.
 - `workout_sessions(gym_id, client_uuid)` y `workout_sets(workout_exercise_id, client_id)` son únicas para idempotencia y merge offline (Etapa 6).
 - `payments`: `status = 'confirmed'` exige `recorded_by` (admin del mismo gym verificado por trigger) o `provider` + `external_reference` (cobro real verificado).
+- `gyms.logo_path` apunta a un objeto público del bucket `gym-logos`; es opcional y la interfaz conserva la marca KINETIC cuando no hay logo.
 
 ## Vencimientos
 

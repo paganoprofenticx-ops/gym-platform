@@ -22,11 +22,13 @@ const QUICK_PATHS: Record<MemberRole, string[]> = {
 export function DashboardMobileNav({
   role,
   gymName,
+  gymLogoUrl,
   displayName,
   email,
 }: {
   role: MemberRole;
   gymName?: string | null;
+  gymLogoUrl?: string | null;
   displayName: string;
   email?: string | null;
 }) {
@@ -85,7 +87,7 @@ export function DashboardMobileNav({
           />
           <div className="absolute inset-y-0 left-0 flex w-[min(86vw,20rem)] animate-kinetic-slide-in flex-col border-r border-white/[0.08] bg-[#0a0d11]/95 shadow-2xl backdrop-blur-xl">
             <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3.5">
-              <Brand />
+              <Brand gymName={gymName} gymLogoUrl={gymLogoUrl} />
               <button
                 type="button"
                 aria-label="Cerrar menú"
@@ -97,17 +99,11 @@ export function DashboardMobileNav({
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5">
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
-                <div className="flex items-center gap-2">
-                  <span className="size-1.5 shrink-0 rounded-full bg-primary animate-kinetic-pulse" />
-                  <p className="truncate font-display text-sm font-semibold">{gymName ?? "Gimnasio"}</p>
-                </div>
-                <div className="mt-2 flex min-w-0 items-center gap-2">
-                  <Badge className="shrink-0">{roleLabel(role)}</Badge>
-                  <span className="truncate text-xs text-muted-foreground" title={displayName}>
-                    {displayName}
-                  </span>
-                </div>
+              <div className="flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
+                <Badge className="shrink-0">{roleLabel(role)}</Badge>
+                <span className="truncate text-xs text-muted-foreground" title={displayName}>
+                  {displayName}
+                </span>
               </div>
 
               <DashboardNav role={role} onNavigate={close} />

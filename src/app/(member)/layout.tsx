@@ -9,12 +9,16 @@ import { requireRole } from "@/lib/auth/guards";
 
 export default async function MemberLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("student");
-  const { displayName } = await getMemberIdentity(context.userId, context.gymId, context.email);
+  const { displayName, gymName, gymLogoUrl } = await getMemberIdentity(
+    context.userId,
+    context.gymId,
+    context.email,
+  );
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
       <header className="kinetic-glass sticky top-0 z-20 flex h-14 items-center justify-between border-b px-4">
-        <Brand />
+        <Brand gymName={gymName} gymLogoUrl={gymLogoUrl} />
         <div className="flex items-center gap-1">
           <Link
             href="/mi/perfil"

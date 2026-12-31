@@ -12,7 +12,7 @@ import { roleLabel } from "@/lib/auth/permissions";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("super_admin", "admin", "trainer");
-  const { gymName, displayName } = await getDashboardIdentity(
+  const { gymName, gymLogoUrl, displayName } = await getDashboardIdentity(
     context.userId,
     context.gymId,
     context.email,
@@ -22,14 +22,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between border-r border-white/[0.06] bg-[#0a0d11]/90 p-5 backdrop-blur-xl lg:flex">
         <div className="space-y-6 overflow-y-auto pr-1">
-          <Brand />
+          <Brand gymName={gymName} gymLogoUrl={gymLogoUrl} />
 
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
-            <div className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-primary animate-kinetic-pulse" />
-              <p className="truncate font-display text-sm font-semibold">{gymName ?? "Gimnasio"}</p>
-            </div>
-            <div className="mt-2 flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Badge className="shrink-0">{roleLabel(context.role)}</Badge>
               <span className="truncate text-xs text-muted-foreground" title={displayName}>
                 {displayName}
@@ -65,10 +61,11 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               <DashboardMobileNav
                 role={context.role}
                 gymName={gymName}
+                gymLogoUrl={gymLogoUrl}
                 displayName={displayName}
                 email={context.email}
               />
-              <Brand compact />
+              <Brand compact gymLogoUrl={gymLogoUrl} />
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold leading-tight">{gymName ?? "Gimnasio"}</p>
                 <p className="truncate font-mono text-[9px] uppercase tracking-wider text-primary">

@@ -140,3 +140,26 @@ export const gymSchema = z.object({
 });
 
 export type GymInput = z.infer<typeof gymSchema>;
+
+export const gymUpdateSchema = gymSchema.extend({
+  logo_path: z.string().trim().max(120).nullable(),
+});
+
+export type GymUpdateInput = z.infer<typeof gymUpdateSchema>;
+
+export const GYM_LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const GYM_LOGO_MIME_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
+
+export type GymLogoMime = keyof typeof GYM_LOGO_MIME_TYPES;
+
+export function isValidGymLogoPath(gymId: string, path: string): boolean {
+  const prefix = `${gymId}/logo-`;
+  if (!path.startsWith(prefix)) return false;
+  return /^logo-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/.test(
+    path.slice(gymId.length + 1),
+  );
+}

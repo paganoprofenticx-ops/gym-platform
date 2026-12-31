@@ -14,17 +14,23 @@ export async function logSystemAudit(input: {
   entityId?: string;
   details?: Json;
 }): Promise<void> {
-  const supabase = createAdminClient();
-  const { error } = await supabase.from("audit_logs").insert({
-    gym_id: input.gymId,
-    actor_user_id: input.actorUserId,
-    action: input.action,
-    entity_type: input.entityType,
-    entity_id: input.entityId ?? null,
-    after_data: input.details ?? {},
-  });
-  if (error) {
-    // La auditoría no debe romper el flujo principal, pero sí dejar constancia.
-    console.error("[audit] No se pudo registrar el evento", error.message);
+  try {
+    const supabase = createAdminClient();
+    const { error } = await supabase.from("audit_logs").insert({
+      gym_id: input.gymId,
+      actor_user_id: input.actorUserId,
+      action: input.action,
+      entity_type: input.entityType,
+      entity_id: input.entityId ?? null,
+      after_data: input.details ?? {},
+    });
+    if (error) {
+      console.error("[audit] No se pudo registrar el evento", error.message);
+    }
+  } catch (error) {
+    console.error(
+      "[audit] No se pudo registrar el evento",
+      error instanceof Error ? error.message : error,
+    );
   }
 }

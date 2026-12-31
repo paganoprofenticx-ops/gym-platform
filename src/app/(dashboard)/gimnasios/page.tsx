@@ -9,7 +9,10 @@ export default async function GymsPage() {
   const admin = createAdminClient();
 
   const [{ data: gyms }, { data: members }, { data: students }] = await Promise.all([
-    admin.from("gyms").select("id, name, slug, created_at").order("created_at", { ascending: false }),
+    admin
+      .from("gyms")
+      .select("id, name, slug, logo_path, created_at")
+      .order("created_at", { ascending: false }),
     admin.from("gym_members").select("gym_id, role"),
     admin.from("students").select("gym_id"),
   ]);
@@ -31,6 +34,10 @@ export default async function GymsPage() {
     id: gym.id,
     name: gym.name,
     slug: gym.slug,
+    logo_path: gym.logo_path,
+    logo_url: gym.logo_path
+      ? admin.storage.from("gym-logos").getPublicUrl(gym.logo_path).data.publicUrl
+      : null,
     created_at: gym.created_at,
     members_count: memberCounts.get(gym.id) ?? 0,
     admins_count: adminCounts.get(gym.id) ?? 0,

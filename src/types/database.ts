@@ -65,6 +65,7 @@ type GymRow = Timestamps & {
   timezone: string;
   currency: string;
   settings: Json;
+  logo_path: string | null;
 };
 
 type ProfileRow = Timestamps & {

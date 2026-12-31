@@ -3,6 +3,8 @@ import {
   exerciseCategorySchema,
   exerciseSchemaStrict,
   gymSchema,
+  gymUpdateSchema,
+  isValidGymLogoPath,
   routineSchema,
   studentSchema,
   trainerSchema,
@@ -63,6 +65,14 @@ describe("validación de módulos del panel", () => {
     expect(gymSchema.safeParse({ name: "KINETIC", slug: "KINETIC Center" }).success).toBe(false);
     expect(gymSchema.safeParse({ name: "KINETIC", slug: "kinetic-center" }).success).toBe(true);
     expect(gymSchema.safeParse({ name: "K", slug: "kinetic" }).success).toBe(false);
+  });
+
+  it("valida la ruta del logo para el gimnasio correspondiente", () => {
+    const logoPath = `${UUID}/logo-22222222-2222-4222-8222-222222222222.webp`;
+    expect(isValidGymLogoPath(UUID, logoPath)).toBe(true);
+    expect(isValidGymLogoPath("33333333-3333-4333-8333-333333333333", logoPath)).toBe(false);
+    expect(isValidGymLogoPath(UUID, `${UUID}/logo-unsafe.svg`)).toBe(false);
+    expect(gymUpdateSchema.safeParse({ name: "KINETIC", slug: "kinetic", logo_path: null }).success).toBe(true);
   });
 
   it("valida rutinas: día mínimo, fechas, plantillas y ejercicios", () => {

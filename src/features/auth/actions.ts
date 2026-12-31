@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createAuthMailerClient } from "@/lib/supabase/mailer";
 import { logSystemAudit } from "@/lib/audit";
-import { failure, success, type ActionResult, AppError } from "@/lib/errors";
+import { failure, success, toAppError, type ActionResult, AppError } from "@/lib/errors";
 import { getAuthContext, requireActionPermission } from "@/lib/auth/guards";
 import { resolveAppUrl } from "@/lib/app-url";
 import { isStaff } from "@/lib/auth/permissions";
@@ -74,6 +74,12 @@ export async function signInAction(input: LoginInput): Promise<ActionResult<stri
       "Tu cuenta no tiene un gimnasio activo asignado. Pedile acceso al administrador de tu sede.",
     );
   } catch (error) {
+    if (toAppError(error).code === "UNKNOWN") {
+      console.error(
+        "[auth] Error inesperado al iniciar sesión",
+        error instanceof Error ? { name: error.name, message: error.message } : error,
+      );
+    }
     return failure(error);
   }
 }
