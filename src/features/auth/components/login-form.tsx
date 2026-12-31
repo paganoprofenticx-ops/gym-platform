@@ -12,34 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/shared/form-field";
-import { signInAction, signInWithGoogleAction } from "@/features/auth/actions";
+import { signInAction } from "@/features/auth/actions";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth";
 import { clearPrivatePageCache } from "@/lib/pwa/client";
 import { DEFAULT_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
 import { toAppError } from "@/lib/errors";
-
-function GoogleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M12 10.2v3.9h5.4c-.2 1.2-.9 2.3-2 3l3.2 2.5c1.9-1.7 3-4.3 3-7.3 0-.7-.1-1.4-.2-2.1H12z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.7-5.6-4.1H3.1v2.6C4.8 19.8 8.1 22 12 22z"
-      />
-      <path
-        fill="#4A90E2"
-        d="M6.4 13.9c-.2-.6-.3-1.2-.3-1.9s.1-1.3.3-1.9V7.5H3.1C2.4 8.9 2 10.4 2 12s.4 3.1 1.1 4.5l3.3-2.6z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2 8.1 2 4.8 4.2 3.1 7.5l3.3 2.6c.8-2.4 3-4.2 5.6-4.2z"
-      />
-    </svg>
-  );
-}
 
 export function LoginForm({
   authError = null,
@@ -51,10 +28,9 @@ export function LoginForm({
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
-  const [googlePending, setGooglePending] = useState(false);
   const [formError, setFormError] = useState<string | null>(
     authError === "not_invited"
-      ? "Tu cuenta de Google no está invitada ni asignada a ningún gimnasio. Pedile acceso al administrador de tu sede."
+      ? "Tu cuenta no está invitada ni asignada a ningún gimnasio. Pedile acceso al administrador de tu sede."
       : expired
         ? "El enlace venció. Pedile al administrador que te reenvíe la invitación, o ingresá con tu contraseña."
         : authError === "auth"
@@ -98,27 +74,6 @@ export function LoginForm({
       router.replace(result.data);
     } catch (error) {
       setFormError(toAppError(error).message);
-    }
-  }
-
-  async function handleGoogleLogin() {
-    setFormError(null);
-    setGooglePending(true);
-    try {
-      const result = await withTimeout(
-        signInWithGoogleAction(),
-        DEFAULT_TIMEOUT_MS,
-        "No se pudo conectar con Google a tiempo. Intentá nuevamente.",
-      );
-      if (!result.ok) {
-        setFormError(result.error.message);
-        setGooglePending(false);
-        return;
-      }
-      window.location.assign(result.data.url);
-    } catch (error) {
-      setFormError(toAppError(error).message);
-      setGooglePending(false);
     }
   }
 
@@ -185,37 +140,12 @@ export function LoginForm({
             </Link>
           </div>
 
-          <Button type="submit" className="w-full" size="lg" disabled={isSubmitting || googlePending}>
+          <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
             {isSubmitting ? <Loader2 className="animate-spin" /> : null}
             Ingresar
             {!isSubmitting ? <ArrowRight className="size-4" /> : null}
           </Button>
         </form>
-
-        <div className="relative flex items-center py-1">
-          <div className="h-px flex-1 bg-white/[0.08]" />
-          <span className="px-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            o
-          </span>
-          <div className="h-px flex-1 bg-white/[0.08]" />
-        </div>
-
-        <div className="space-y-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="w-full"
-            disabled={isSubmitting || googlePending}
-            onClick={() => void handleGoogleLogin()}
-          >
-            {googlePending ? <Loader2 className="animate-spin" /> : <GoogleIcon />}
-            Continuar con Google
-          </Button>
-          <p className="text-center text-[11px] text-muted-foreground">
-            Solo para cuentas previamente invitadas y asignadas a un gimnasio.
-          </p>
-        </div>
       </CardContent>
     </Card>
   );
