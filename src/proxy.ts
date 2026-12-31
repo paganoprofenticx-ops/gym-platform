@@ -143,6 +143,11 @@ export async function proxy(request: NextRequest) {
     // Sesión local inválida o sin gimnasio activo: limpiamos las cookies para
     // que el formulario de login cargue en vez de rebotar indefinidamente.
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    for (const cookie of request.cookies.getAll()) {
+      if (cookie.name.startsWith("sb-") && cookie.name.includes("auth-token")) {
+        response.cookies.delete(cookie.name);
+      }
+    }
   }
 
   return response;
