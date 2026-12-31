@@ -10,10 +10,10 @@ Actualizado: 2026-12-28
 ## Pendiente inmediato
 - [ ] **Subir el commit pendiente a GitHub**: `git push origin main` falla con `Permission denied` para `mpagano07` sobre `paganoprofenticx-ops/gym-platform`. Hacer push con una cuenta/credencial con acceso al repo.
 
-## Deploy / dominio (pendiente hasta nuevo aviso)
-- [ ] Configurar deploy en **Vercel** y usar la URL gratuita `*.vercel.app` mientras no haya dominio propio.
-- [ ] Definir `NEXT_PUBLIC_APP_URL` con la URL real de Vercel (producción).
-- [ ] En Supabase → Authentication → URL Configuration: `Site URL` = URL de Vercel y agregar Redirect URLs (`/api/auth/callback/**`, etc.).
+## Deploy / dominio
+- [x] Deploy en **Vercel**: `https://gym-platform-omega.vercel.app`.
+- [ ] Definir `NEXT_PUBLIC_APP_URL=https://gym-platform-omega.vercel.app` (o `APP_URL`, variable sensible) en Vercel. El código ya resuelve el origen desde `VERCEL_PROJECT_PRODUCTION_URL`/request, pero conviene fijarlo explícitamente.
+- [ ] **Crítico para los correos de invitación**: en Supabase → Authentication → URL Configuration definir `Site URL` = `https://gym-platform-omega.vercel.app` y agregar `https://gym-platform-omega.vercel.app/**` a **Redirect URLs**. Si falta, GoTrue descarta el `redirectTo` y cae a `http://localhost:3000/reset-password`.
 - [ ] Cuando haya dominio propio, reemplazar la URL de Vercel por el dominio definitivo en Vercel, envs y Supabase.
 
 ## Pagos (pendiente funcional/operativo)

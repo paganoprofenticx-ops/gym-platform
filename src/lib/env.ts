@@ -27,10 +27,22 @@ export function getSupabaseServiceRoleKey(): string {
   return process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
 }
 
+function getVercelAppUrl(): string {
+  // Vercel expone el dominio de producción sin protocolo; en preview también
+  // tenemos `VERCEL_URL` (dominio del deployment). Se prioriza la variable
+  // configurada explícitamente para permitir dominios custom.
+  const domain = (
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    process.env.VERCEL_URL?.trim() ||
+    ""
+  ).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  return domain ? `https://${domain}` : "";
+}
+
 export function getAppUrl(): string {
   return (
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     process.env.APP_URL?.trim() ||
-    ""
+    getVercelAppUrl()
   );
 }

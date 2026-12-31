@@ -8,7 +8,7 @@ import { createAuthMailerClient } from "@/lib/supabase/mailer";
 import { logSystemAudit } from "@/lib/audit";
 import { failure, success, type ActionResult, AppError } from "@/lib/errors";
 import { getAuthContext, requireActionPermission } from "@/lib/auth/guards";
-import { getAppUrl } from "@/lib/env";
+import { resolveAppUrl } from "@/lib/app-url";
 import { isStaff } from "@/lib/auth/permissions";
 import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
 import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
@@ -116,7 +116,7 @@ export async function requestPasswordResetAction(
     // Cliente sin PKCE: el enlace debe poder abrirse desde cualquier dispositivo,
     // no solo desde el navegador que solicitó el correo.
     const mailer = createAuthMailerClient();
-    const appUrl = (getAppUrl() || "http://localhost:3000").replace(/\/$/, "");
+    const appUrl = await resolveAppUrl();
     const { error } = await withTimeout(
       mailer.auth.resetPasswordForEmail(parsed.email, {
         redirectTo: `${appUrl}/api/auth/callback?next=/reset-password&type=recovery`,
@@ -154,7 +154,7 @@ export async function signInWithGoogleAction(): Promise<ActionResult<{ url: stri
     }
 
     const supabase = await createClient();
-    const appUrl = (getAppUrl() || "http://localhost:3000").replace(/\/$/, "");
+    const appUrl = await resolveAppUrl();
     const { data, error } = await withTimeout(
       supabase.auth.signInWithOAuth({
         provider: "google",
@@ -231,7 +231,7 @@ export async function inviteUserAction(input: InviteUserInput): Promise<ActionRe
           role: parsed.role,
           gym_id: context.gymId,
         },
-        redirectTo: `${(getAppUrl() || "http://localhost:3000").replace(/\/$/, "")}/api/auth/callback?next=/reset-password&type=invite`,
+        redirectTo: `${await resolveAppUrl()}/api/auth/callback?next=/reset-password&type=invite`,
       }),
       MAIL_TIMEOUT_MS,
       "El envío de la invitación tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",

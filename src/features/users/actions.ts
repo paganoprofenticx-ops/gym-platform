@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createAuthMailerClient } from "@/lib/supabase/mailer";
 import { logSystemAudit } from "@/lib/audit";
 import { requireActionPermission } from "@/lib/auth/guards";
-import { getAppUrl } from "@/lib/env";
+import { resolveAppUrl } from "@/lib/app-url";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
 import { uuidSchema } from "@/lib/validation/common";
@@ -161,7 +161,7 @@ export async function resendUserInviteAction(memberId: string): Promise<ActionRe
       throw new AppError("VALIDATION_ERROR", "El usuario no tiene un correo electrónico asociado");
     }
 
-    const appUrl = (getAppUrl() || "http://localhost:3000").replace(/\/$/, "");
+    const appUrl = await resolveAppUrl();
     let mode: "invite" | "recovery" = "invite";
 
     const { error: inviteError } = await withTimeout(

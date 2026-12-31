@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AppError } from "@/lib/errors";
 import { isAllowedMercadoPagoUrl } from "@/lib/security";
-import { getAppUrl } from "@/lib/env";
+import { resolveAppUrl } from "@/lib/app-url";
 import { fetchWithTimeout, PAYMENT_TIMEOUT_MS } from "@/lib/timeout";
 
 const API_BASE = "https://api.mercadopago.com";
@@ -21,7 +21,7 @@ export function isMercadoPagoConfigured(): boolean {
   );
 }
 
-function getConfig(): Config {
+async function getConfig(): Promise<Config> {
   const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   const webhookSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim();
   if (!accessToken || !webhookSecret) {
@@ -30,7 +30,7 @@ function getConfig(): Config {
       "Mercado Pago no está configurado. Comunicate con el gimnasio para abonar tu membresía.",
     );
   }
-  const appUrl = (getAppUrl() || "http://localhost:3000").replace(/\/$/, "");
+  const appUrl = await resolveAppUrl();
   return { accessToken, webhookSecret, appUrl };
 }
 
@@ -81,7 +81,7 @@ export async function createCheckoutPreference(params: {
   amount: number;
   externalReference: string;
 }): Promise<CheckoutPreference> {
-  const { accessToken, appUrl } = getConfig();
+  const { accessToken, appUrl } = await getConfig();
   const response = await fetchWithTimeout(
     `${API_BASE}/checkout/preferences`,
     {
@@ -136,7 +136,7 @@ export type MercadoPagoPayment = {
 
 /** Consulta el pago a la API de Mercado Pago; el webhook por sí solo no es fuente de verdad. */
 export async function getMercadoPagoPayment(paymentId: string): Promise<MercadoPagoPayment> {
-  const { accessToken } = getConfig();
+  const { accessToken } = await getConfig();
   const response = await fetchWithTimeout(
     `${API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`,
     {
