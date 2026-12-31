@@ -93,19 +93,25 @@ export function WorkoutTracker({
   routine,
   exercises,
   pending,
+  hasActiveMembership,
   onQueueChange,
   onSyncNow,
 }: {
   routine: MemberHomeData["routine"];
   exercises: MemberHomeData["exercises"];
   pending: number;
+  hasActiveMembership: boolean;
   onQueueChange: () => void;
   onSyncNow: () => void;
 }) {
   const router = useRouter();
   const online = useOnline();
   const [mode, setMode] = useState<"routine" | "free">(
-    routine && routine.days.some((d) => d.exercises.length > 0) ? "routine" : "free",
+    routine && routine.days.some((d) => d.exercises.length > 0)
+      ? "routine"
+      : hasActiveMembership
+        ? "free"
+        : "routine",
   );
   const [dayIndex, setDayIndex] = useState(0);
   const [session, setSession] = useState<OfflineWorkout | null>(null);
@@ -166,6 +172,10 @@ export function WorkoutTracker({
   const selectedMedia = mediaExerciseId ? exerciseMedia.get(mediaExerciseId) : null;
 
   const startSession = useCallback(() => {
+    if (!hasActiveMembership) {
+      toast.error("Necesitás una membresía activa para entrenar");
+      return;
+    }
     setSummary(null);
     setRestState(null);
     setElapsedSec(0);
@@ -193,7 +203,7 @@ export function WorkoutTracker({
       device_id: getDeviceId(),
       exercises: sessionExercises,
     });
-  }, [mode, routine, selectedDay]);
+  }, [hasActiveMembership, mode, routine, selectedDay]);
 
   function updateSet(
     position: number,
@@ -482,31 +492,33 @@ export function WorkoutTracker({
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.07] bg-black/30 p-1">
-                  <button
-                    type="button"
-                    disabled={!routine.days.some((d) => d.exercises.length > 0)}
-                    onClick={() => setMode("routine")}
-                    className={`rounded-lg py-2 text-xs font-semibold transition-all ${
-                      mode === "routine"
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground disabled:opacity-40"
-                    }`}
-                  >
-                    Mi rutina
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode("free")}
-                    className={`rounded-lg py-2 text-xs font-semibold transition-all ${
-                      mode === "free"
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Sesión libre
-                  </button>
-                </div>
+                {hasActiveMembership ? (
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.07] bg-black/30 p-1">
+                    <button
+                      type="button"
+                      disabled={!routine.days.some((d) => d.exercises.length > 0)}
+                      onClick={() => setMode("routine")}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                        mode === "routine"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground disabled:opacity-40"
+                      }`}
+                    >
+                      Mi rutina
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMode("free")}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                        mode === "free"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Sesión libre
+                    </button>
+                  </div>
+                ) : null}
 
                 {mode === "routine" ? (
                   <>
@@ -578,14 +590,20 @@ export function WorkoutTracker({
             <Card className="kinetic-surface">
               <CardHeader>
                 <CardTitle className="text-base">Entrenamiento libre</CardTitle>
-                <CardDescription>Todavía no tenés una rutina publicada.</CardDescription>
+                <CardDescription>
+                  {hasActiveMembership
+                    ? "Todavía no tenés una rutina publicada."
+                    : "Disponible con una membresía activa."}
+                </CardDescription>
               </CardHeader>
-              <CardContent>
-                <Button className="w-full" size="lg" onClick={startSession}>
-                  <Play />
-                  Empezar entrenamiento
-                </Button>
-              </CardContent>
+              {hasActiveMembership ? (
+                <CardContent>
+                  <Button className="w-full" size="lg" onClick={startSession}>
+                    <Play />
+                    Empezar entrenamiento
+                  </Button>
+                </CardContent>
+              ) : null}
             </Card>
           )}
         </>

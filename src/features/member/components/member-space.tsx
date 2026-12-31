@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, CloudUpload, CreditCard, Dumbbell, History, Loader2, QrCode, Wifi, WifiOff } from "lucide-react";
+import { Bell, CalendarDays, CloudUpload, CreditCard, Dumbbell, History, Loader2, LockKeyhole, QrCode, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,11 +26,24 @@ type Tab = "train" | "turnos" | "pass" | "history" | "membership" | "notificatio
 
 export function MemberSpace({ data }: { data: MemberHomeData }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("train");
+  const [tab, setTab] = useState<Tab>(() =>
+    data.membership &&
+    data.membership.status === "active" &&
+    data.membership.end_date >= todayInTimeZone(data.training.gymTimezone)
+      ? "train"
+      : "membership",
+  );
   const online = useOnline();
   const [pending, setPending] = useState(0);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [syncing, startSync] = useTransition();
+
+  const hasActiveMembership =
+    Boolean(data.membership) &&
+    data.membership?.status === "active" &&
+    data.membership.end_date >= todayInTimeZone(data.training.gymTimezone);
+  const activeTab: Tab =
+    hasActiveMembership || !["train", "turnos", "pass"].includes(tab) ? tab : "membership";
 
   const snapshotKey = `member-home:${data.gymId}:${data.userId}`;
   const unread = data.notifications.filter((item) => !item.read_at).length;
@@ -77,9 +91,13 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
   }, [online, runSync]);
 
   const navItems: { id: Tab; label: string; icon: typeof Dumbbell; badge?: number }[] = [
-    { id: "train", label: "Entrenar", icon: Dumbbell },
-    { id: "turnos", label: "Turnos", icon: CalendarDays },
-    { id: "pass", label: "Pase", icon: QrCode },
+    ...(hasActiveMembership
+      ? ([
+          { id: "train", label: "Entrenar", icon: Dumbbell },
+          { id: "turnos", label: "Turnos", icon: CalendarDays },
+          { id: "pass", label: "Pase", icon: QrCode },
+        ] as const)
+      : []),
     { id: "history", label: "Progreso", icon: History },
     { id: "membership", label: "Plan", icon: CreditCard },
     { id: "notifications", label: "Avisos", icon: Bell, badge: unread },
@@ -97,7 +115,11 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
             <h1 className="font-display text-2xl font-bold tracking-tight">
               Hola, {data.displayName}
             </h1>
-            <p className="text-xs text-muted-foreground">Todo listo para superar tu marca hoy.</p>
+            <p className="text-xs text-muted-foreground">
+              {hasActiveMembership
+                ? "Todo listo para superar tu marca hoy."
+                : "Activá tu membresía para acceder a todos los beneficios."}
+            </p>
           </div>
           <span
             className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold ${
@@ -110,6 +132,19 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
             {online ? "Live" : "Offline"}
           </span>
         </div>
+
+        {!hasActiveMembership ? (
+          <Alert variant="warning" className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="flex items-center gap-2 text-xs">
+              <LockKeyhole className="size-4 shrink-0 text-amber-400" />
+              Tu membresía no está activa. Aboná en el gimnasio para habilitar entrenamientos, turnos,
+              pase QR y mediciones.
+            </span>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => setTab("membership")}>
+              Ver planes
+            </Button>
+          </Alert>
+        ) : null}
 
         {!online ? (
           <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
@@ -132,12 +167,13 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
           </div>
         ) : null}
 
-        {tab === "train" ? (
+        {activeTab === "train" && hasActiveMembership ? (
           <div className="space-y-4">
             <WorkoutTracker
               routine={data.routine}
               exercises={data.exercises}
               pending={pending}
+              hasActiveMembership={hasActiveMembership}
               onQueueChange={refreshPending}
               onSyncNow={() => runSync(false)}
             />
@@ -192,30 +228,28 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
           </div>
         ) : null}
 
-        {tab === "turnos" ? (
+        {activeTab === "turnos" && hasActiveMembership ? (
           <TrainingAgenda
             training={data.training}
-            hasActiveMembership={
-              Boolean(data.membership) &&
-              data.membership?.status === "active" &&
-              data.membership.end_date >= todayInTimeZone(data.training.gymTimezone)
-            }
+            hasActiveMembership={hasActiveMembership}
             online={online}
             onChanged={refreshPending}
           />
         ) : null}
 
-        {tab === "pass" ? <AccessPassPanel /> : null}
+        {activeTab === "pass" && hasActiveMembership ? <AccessPassPanel /> : null}
 
-        {tab === "history" ? (
-          <SessionHistory sessions={data.sessions} measurements={data.measurements} />
+        {activeTab === "history" ? (
+          <SessionHistory
+            sessions={data.sessions}
+            measurements={data.measurements}
+            canManageMeasurements={hasActiveMembership}
+          />
         ) : null}
 
-        {tab === "membership" ? (
-          <MembershipPanel data={data} />
-        ) : null}
+        {activeTab === "membership" ? <MembershipPanel data={data} /> : null}
 
-        {tab === "notifications" ? (
+        {activeTab === "notifications" ? (
           <NotificationsPanel
             notifications={data.notifications}
             pushPublicKey={data.pushPublicKey}
@@ -223,7 +257,7 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
           />
         ) : null}
 
-        {tab === "train" && !data.routine && data.exercises.length === 0 ? (
+        {activeTab === "train" && !data.routine && data.exercises.length === 0 ? (
           <EmptyState
             icon={Dumbbell}
             title="Sin contenido disponible"
@@ -231,7 +265,7 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
           />
         ) : null}
 
-        {tab === "train" && data.routine ? (
+        {activeTab === "train" && data.routine ? (
           <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">
@@ -259,7 +293,7 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
       >
         <div className="kinetic-glass kinetic-member-nav rounded-2xl border border-white/[0.1] p-1.5 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.85)]">
           {navItems.map((item) => {
-            const active = tab === item.id;
+            const active = activeTab === item.id;
             return (
               <button
                 key={item.id}

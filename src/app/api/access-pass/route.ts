@@ -4,7 +4,7 @@ import { getAuthContext } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { createAccessPassToken } from "@/lib/attendance/token";
 import { checkRateLimit } from "@/lib/security";
-import { DEFAULT_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
+import { todayInTimeZone } from "@/lib/training/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -34,32 +34,36 @@ export async function GET() {
 
   try {
     const supabase = await createClient();
-    // Una sola ola paralela: el nombre del gym viene embebido en `students` y la
-    // membresía no depende de la ficha del alumno.
-    const [{ data: student }, { data: membership }] = await withTimeout(
-      Promise.all([
-        supabase
-          .from("students")
-          .select("id, first_name, last_name, dni, status, gyms(name)")
-          .eq("gym_id", context.gymId)
-          .eq("user_id", context.userId)
-          .maybeSingle(),
-        supabase
-          .from("memberships")
-          .select("end_date, status")
-          .eq("gym_id", context.gymId)
-          .order("end_date", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]),
-      DEFAULT_TIMEOUT_MS,
-      "No se pudo consultar tu credencial a tiempo.",
-    );
+    const { data: student } = await supabase
+      .from("students")
+      .select("id, first_name, last_name, dni, status, gyms(name, timezone)")
+      .eq("gym_id", context.gymId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
 
     if (!student) {
       return NextResponse.json(
         { ok: false, error: "Tu cuenta todavía no está vinculada a una ficha de alumno." },
         { status: 404 },
+      );
+    }
+
+    const gym = (student.gyms as unknown as { name: string; timezone: string | null } | null) ?? null;
+    const { data: membership } = await supabase
+      .from("memberships")
+      .select("end_date, status")
+      .eq("gym_id", context.gymId)
+      .eq("student_id", student.id)
+      .eq("status", "active")
+      .gte("end_date", todayInTimeZone(gym?.timezone ?? undefined))
+      .order("end_date", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!membership) {
+      return NextResponse.json(
+        { ok: false, error: "Necesitás una membresía activa para generar tu pase QR." },
+        { status: 403 },
       );
     }
 
@@ -80,10 +84,6 @@ export async function GET() {
       },
     });
 
-    const todayStr = new Date(nowMs).toISOString().slice(0, 10);
-    const membershipActive =
-      Boolean(membership) && membership?.status === "active" && membership.end_date >= todayStr;
-
     return NextResponse.json(
       {
         ok: true,
@@ -98,13 +98,8 @@ export async function GET() {
           dni: student.dni,
           status: student.status,
         },
-        gymName: (student.gyms as unknown as { name: string } | null)?.name ?? "KINETIC",
-        membership: membership
-          ? {
-              status: membershipActive ? "active" : "expired",
-              endDate: membership.end_date,
-            }
-          : null,
+        gymName: gym?.name ?? "KINETIC",
+        membership: { status: "active" as const, endDate: membership.end_date },
       },
       {
         headers: {

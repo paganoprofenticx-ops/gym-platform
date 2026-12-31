@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireActionPermission } from "@/lib/auth/guards";
+import { hasActiveStudentMembership } from "@/lib/auth/membership";
 import { logSystemAudit } from "@/lib/audit";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { uuidSchema } from "@/lib/validation/common";
@@ -38,6 +39,10 @@ export async function syncWorkoutAction(
     ]);
     if (studentError) throw studentError;
     if (!studentId) throw new AppError("FORBIDDEN", "Tu usuario no está vinculado a un alumno");
+    // Se permiten actualizaciones de sesiones ya registradas, pero no nuevas sin membresía vigente.
+    if (!existing && !(await hasActiveStudentMembership(supabase, context.gymId, studentId))) {
+      throw new AppError("FORBIDDEN", "Necesitás una membresía activa para registrar entrenamientos");
+    }
 
     // Si el servidor ya tiene la sesión finalizada, gana la versión del servidor.
     if (existing?.status === "completed") {
@@ -151,6 +156,9 @@ export async function saveMeasurementAction(input: MeasurementInput): Promise<Ac
     const { data: studentId, error: studentError } = await supabase.rpc("my_student_id");
     if (studentError) throw studentError;
     if (!studentId) throw new AppError("FORBIDDEN", "Tu usuario no está vinculado a un alumno");
+    if (!(await hasActiveStudentMembership(supabase, context.gymId, studentId))) {
+      throw new AppError("FORBIDDEN", "Necesitás una membresía activa para registrar mediciones");
+    }
 
     const { data: row, error } = await supabase
       .from("body_measurements")

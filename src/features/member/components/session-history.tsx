@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronUp, Flame, History, TrendingUp, Zap } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp, Flame, History, LockKeyhole, TrendingUp, Zap } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -18,9 +19,11 @@ function toDayKey(date: Date): string {
 export function SessionHistory({
   sessions,
   measurements,
+  canManageMeasurements,
 }: {
   sessions: MemberHomeData["sessions"];
   measurements: MemberHomeData["measurements"];
+  canManageMeasurements: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const latestWeight = measurements.find((item) => item.weight !== null)?.weight ?? null;
@@ -157,150 +160,161 @@ export function SessionHistory({
         </CardContent>
       </Card>
 
-      {/* Mediciones */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-          <CardTitle className="text-sm">Mediciones</CardTitle>
-          <MeasurementForm />
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {measurements.length > 0 ? (
-            <>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    Peso
-                  </p>
-                  <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
-                    {latestWeight !== null ? `${latestWeight} kg` : "—"}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    Variación
-                  </p>
-                  <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
-                    {weightDelta !== null ? `${weightDelta > 0 ? "+" : ""}${weightDelta} kg` : "—"}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                    % Grasa
-                  </p>
-                  <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
-                    {measurements.find((item) => item.body_fat_pct !== null)?.body_fat_pct ?? "—"}
-                  </p>
-                </div>
-              </div>
-
-              {volumeSeries.length > 0 ? (
-                <div className="space-y-1.5">
-                  <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-muted-foreground">
-                    <TrendingUp className="size-3.5 text-primary" />
-                    Volumen por sesión (kg)
-                  </p>
-                  <div className="flex h-20 items-end gap-1.5">
-                    {volumeSeries.map((session) => (
-                      <div key={session.id} className="flex flex-1 flex-col items-center gap-1">
-                        <div
-                          className="w-full rounded-t-md bg-gradient-to-t from-primary/50 to-primary"
-                          style={{ height: `${Math.max(4, (session.volume_kg / maxVolume) * 64)}px` }}
-                          title={`${formatDateTime(session.started_at)}: ${session.volume_kg} kg`}
-                        />
-                        <span className="font-mono text-[9px] text-muted-foreground">
-                          {formatDate(session.started_at).slice(0, 5)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <ul className="divide-y divide-white/[0.06] text-xs">
-                {measurements.slice(0, 6).map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-1 py-2">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <CalendarDays className="size-3.5" />
-                      {formatDate(item.measured_at)}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {[
-                        item.weight !== null ? `${item.weight} kg` : null,
-                        item.body_fat_pct !== null ? `${item.body_fat_pct}%` : null,
-                        item.waist_cm !== null ? `${item.waist_cm} cm` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Registrá tu peso o medidas para ver tu evolución.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Sesiones */}
-      <div className="space-y-2">
-        <h3 className="font-display text-sm font-semibold">Sesiones</h3>
-        {sessions.length === 0 ? (
-          <EmptyState
-            icon={History}
-            title="Todavía no entrenaste"
-            description="Tu historial y mapa de calor se activan con tu primera sesión."
-            className="py-8"
-          />
-        ) : (
-          sessions.map((session) => {
-            const isOpen = expanded === session.id;
-            return (
-              <Card key={session.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center justify-between gap-2 p-3.5 text-left"
-                  onClick={() => setExpanded(isOpen ? null : session.id)}
-                  aria-expanded={isOpen}
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">{formatDateTime(session.started_at)}</p>
-                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                      {session.completed_sets}/{session.total_sets} series · {session.exercise_count} ej. ·{" "}
-                      {session.volume_kg} kg
+      {!canManageMeasurements ? (
+        <Alert variant="warning" className="text-xs">
+          <span className="flex items-center gap-2">
+            <LockKeyhole className="size-4 shrink-0 text-amber-400" />
+            Activá tu membresía para registrar mediciones y ver tu historial de sesiones.
+          </span>
+        </Alert>
+      ) : (
+        <>
+        {/* Mediciones */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+            <CardTitle className="text-sm">Mediciones</CardTitle>
+            <MeasurementForm />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {measurements.length > 0 ? (
+              <>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Peso
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
+                      {latestWeight !== null ? `${latestWeight} kg` : "—"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={session.status === "completed" ? "default" : "outline"}>
-                      {session.status === "completed"
-                        ? "Hecha"
-                        : session.status === "in_progress"
-                          ? "En curso"
-                          : "Abandonada"}
-                    </Badge>
-                    {isOpen ? (
-                      <ChevronUp className="size-4 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="size-4 text-muted-foreground" />
-                    )}
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Variación
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
+                      {weightDelta !== null ? `${weightDelta > 0 ? "+" : ""}${weightDelta} kg` : "—"}
+                    </p>
                   </div>
-                </button>
-                {isOpen ? (
-                  <div className="border-t border-white/[0.06] px-3.5 py-2.5 text-xs text-muted-foreground">
-                    {session.finished_at ? (
-                      <p>Finalizó: {formatDateTime(session.finished_at)}</p>
-                    ) : null}
-                    {session.notes ? <p className="mt-1">Notas: {session.notes}</p> : null}
-                    {!session.finished_at && !session.notes ? <p>Sin detalles adicionales.</p> : null}
+                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      % Grasa
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-bold tabular-nums">
+                      {measurements.find((item) => item.body_fat_pct !== null)?.body_fat_pct ?? "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {volumeSeries.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-muted-foreground">
+                      <TrendingUp className="size-3.5 text-primary" />
+                      Volumen por sesión (kg)
+                    </p>
+                    <div className="flex h-20 items-end gap-1.5">
+                      {volumeSeries.map((session) => (
+                        <div key={session.id} className="flex flex-1 flex-col items-center gap-1">
+                          <div
+                            className="w-full rounded-t-md bg-gradient-to-t from-primary/50 to-primary"
+                            style={{ height: `${Math.max(4, (session.volume_kg / maxVolume) * 64)}px` }}
+                            title={`${formatDateTime(session.started_at)}: ${session.volume_kg} kg`}
+                          />
+                          <span className="font-mono text-[9px] text-muted-foreground">
+                            {formatDate(session.started_at).slice(0, 5)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ) : null}
-              </Card>
-            );
-          })
-        )}
-      </div>
+
+                <ul className="divide-y divide-white/[0.06] text-xs">
+                  {measurements.slice(0, 6).map((item) => (
+                    <li key={item.id} className="flex flex-wrap items-center justify-between gap-1 py-2">
+                      <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <CalendarDays className="size-3.5" />
+                        {formatDate(item.measured_at)}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {[
+                          item.weight !== null ? `${item.weight} kg` : null,
+                          item.body_fat_pct !== null ? `${item.body_fat_pct}%` : null,
+                          item.waist_cm !== null ? `${item.waist_cm} cm` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Registrá tu peso o medidas para ver tu evolución.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Sesiones */}
+        <div className="space-y-2">
+          <h3 className="font-display text-sm font-semibold">Sesiones</h3>
+          {sessions.length === 0 ? (
+            <EmptyState
+              icon={History}
+              title="Todavía no entrenaste"
+              description="Tu historial y mapa de calor se activan con tu primera sesión."
+              className="py-8"
+            />
+          ) : (
+            sessions.map((session) => {
+              const isOpen = expanded === session.id;
+              return (
+                <Card key={session.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 p-3.5 text-left"
+                    onClick={() => setExpanded(isOpen ? null : session.id)}
+                    aria-expanded={isOpen}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{formatDateTime(session.started_at)}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {session.completed_sets}/{session.total_sets} series · {session.exercise_count} ej. ·{" "}
+                        {session.volume_kg} kg
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={session.status === "completed" ? "default" : "outline"}>
+                        {session.status === "completed"
+                          ? "Hecha"
+                          : session.status === "in_progress"
+                            ? "En curso"
+                            : "Abandonada"}
+                      </Badge>
+                      {isOpen ? (
+                        <ChevronUp className="size-4 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="size-4 text-muted-foreground" />
+                      )}
+                    </div>
+                  </button>
+                  {isOpen ? (
+                    <div className="border-t border-white/[0.06] px-3.5 py-2.5 text-xs text-muted-foreground">
+                      {session.finished_at ? (
+                        <p>Finalizó: {formatDateTime(session.finished_at)}</p>
+                      ) : null}
+                      {session.notes ? <p className="mt-1">Notas: {session.notes}</p> : null}
+                      {!session.finished_at && !session.notes ? <p>Sin detalles adicionales.</p> : null}
+                    </div>
+                  ) : null}
+                </Card>
+              );
+            })
+          )}
+        </div>
+        </>
+      )}
     </section>
   );
 }
