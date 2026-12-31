@@ -38,6 +38,20 @@ function resolveSupabaseOrigin(): string | null {
   }
 }
 
+/**
+ * `getSession()` decodifica el JWT local sin consultar GoTrue: un cookie con una
+ * sesión revocada/rotada (frecuente al abrir la app en varios dispositivos o al
+ * renovar tokens) sigue "autenticado" en el proxy, mientras `getAuthContext()`
+ * lo rechaza y redirige a `/login`. Sin esta validación, `/login` devuelve a `/`
+ * y el navegador entra en un bucle de redirecciones.
+ */
+export function canBounceFromLogin(
+  user: { id: string } | null,
+  hasAuthContext: boolean,
+): boolean {
+  return Boolean(user && hasAuthContext);
+}
+
 function copySecurityAndCookies(target: NextResponse, source: NextResponse, csp: string): NextResponse {
   for (const cookie of source.cookies.getAll()) {
     target.cookies.set(cookie);
@@ -77,11 +91,13 @@ export async function proxy(request: NextRequest) {
   const skipSessionCheck = shouldSkipSessionCheck(pathname, request.headers);
 
   let user = null;
+  let supabase: ReturnType<typeof createMiddlewareClient> | null = null;
   if (!skipSessionCheck) {
-    const supabase = createMiddlewareClient(request, response);
+    supabase = createMiddlewareClient(request, response);
     // getSession() valida el JWT firmado localmente (sin HTTP a GoTrue en cada
     // navegación) y refresca el token solo si venció. La validación contra el
-    // servidor de Auth se mantiene en getAuthContext() para páginas y acciones.
+    // servidor de Auth se mantiene en getAuthContext() para páginas y acciones,
+    // y al entrar a /login para no rebotar con una sesión huérfana.
     const {
       data: { session },
     } = await supabase.auth.getSession();
@@ -108,11 +124,25 @@ export async function proxy(request: NextRequest) {
     return copySecurityAndCookies(NextResponse.redirect(loginUrl), response, csp);
   }
 
-  if (user && (pathname === "/login" || pathname === "/forgot-password")) {
-    const homeUrl = request.nextUrl.clone();
-    homeUrl.pathname = "/";
-    homeUrl.search = "";
-    return copySecurityAndCookies(NextResponse.redirect(homeUrl), response, csp);
+  if (user && supabase && (pathname === "/login" || pathname === "/forgot-password")) {
+    const [{ data: { user: verifiedUser }, error: userError }, { data: contextRows, error: contextError }] =
+      await Promise.all([supabase.auth.getUser(), supabase.rpc("auth_context")]);
+
+    // Mismo fallback que getAuthContext() si la migración 0021 aún no se aplicó.
+    const rpcMissing =
+      contextError && ["42P01", "42883", "PGRST202"].includes(contextError.code ?? "");
+    const hasAuthContext = (contextRows?.length ?? 0) > 0 || Boolean(rpcMissing);
+
+    if (canBounceFromLogin(userError ? null : verifiedUser, hasAuthContext)) {
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = "/";
+      homeUrl.search = "";
+      return copySecurityAndCookies(NextResponse.redirect(homeUrl), response, csp);
+    }
+
+    // Sesión local inválida o sin gimnasio activo: limpiamos las cookies para
+    // que el formulario de login cargue en vez de rebotar indefinidamente.
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
   }
 
   return response;

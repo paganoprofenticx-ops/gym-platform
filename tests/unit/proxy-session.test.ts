@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldSkipSessionCheck } from "@/proxy";
+import { canBounceFromLogin, shouldSkipSessionCheck } from "@/proxy";
 
 function headers(values: Record<string, string> = {}) {
   return {
@@ -20,5 +20,12 @@ describe("proxy session check", () => {
     expect(shouldSkipSessionCheck("/panel", headers({ purpose: "prefetch" }))).toBe(true);
     expect(shouldSkipSessionCheck("/panel", headers({ rsc: "1" }))).toBe(false);
     expect(shouldSkipSessionCheck("/panel", headers())).toBe(false);
+  });
+
+  it("no rebota a /login → / cuando el JWT local es huérfano o no tiene gimnasio", () => {
+    expect(canBounceFromLogin({ id: "user-1" }, true)).toBe(true);
+    expect(canBounceFromLogin(null, true)).toBe(false);
+    expect(canBounceFromLogin({ id: "user-1" }, false)).toBe(false);
+    expect(canBounceFromLogin(null, false)).toBe(false);
   });
 });
