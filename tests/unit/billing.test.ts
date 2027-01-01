@@ -1,6 +1,8 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { daysUntilDate, describeExpiryDate, describeMembershipExpiry } from "@/lib/billing/expiry";
 import { verifyWebhookSignature } from "@/lib/mercadopago";
+import { formatDate } from "@/lib/utils";
 import { membershipPlanSchema, membershipSchema, paymentSchema } from "@/lib/validation/billing";
 
 const UUID_A = "11111111-1111-4111-8111-111111111111";
@@ -127,5 +129,44 @@ describe("validación de facturación", () => {
     expect(paymentSchema.safeParse(base).success).toBe(true);
     expect(paymentSchema.safeParse({ ...base, amount: -5 }).success).toBe(false);
     expect(paymentSchema.safeParse({ ...base, currency: "USD" }).success).toBe(false);
+  });
+});
+
+describe("aviso de vencimiento de la membresía", () => {
+  const today = "2027-01-01";
+
+  it("calcula días calendario sin desplazarse por zona horaria", () => {
+    expect(daysUntilDate("2027-01-08", today)).toBe(7);
+    expect(daysUntilDate("2027-01-01", today)).toBe(0);
+    expect(daysUntilDate("2026-12-28", today)).toBe(-4);
+  });
+
+  it("avisa cuántos días quedan o la fecha de vencimiento", () => {
+    expect(describeMembershipExpiry("2027-01-08", today, "08 de ene de 2027")).toBe(
+      "En 7 días vence tu plan (08 de ene de 2027).",
+    );
+    expect(describeMembershipExpiry("2027-01-02", today, "02 de ene de 2027")).toBe(
+      "Mañana vence tu plan (02 de ene de 2027).",
+    );
+    expect(describeMembershipExpiry("2027-01-01", today, "01 de ene de 2027")).toBe(
+      "Tu plan vence hoy (01 de ene de 2027).",
+    );
+    expect(describeMembershipExpiry("2026-12-20", today, "20 de dic de 2026")).toBe(
+      "Tu plan venció el 20 de dic de 2026.",
+    );
+  });
+
+  it("muestra el vencimiento en la ficha incluso cuando falta más de una semana", () => {
+    expect(describeExpiryDate("2027-02-01", today, "01 de feb de 2027")).toBe(
+      "Vence el 01 de feb de 2027",
+    );
+    expect(describeExpiryDate("2027-01-03", today, "03 de ene de 2027")).toBe(
+      "Vence en 2 días (03 de ene de 2027)",
+    );
+  });
+
+  it("formatea fechas calendarizadas sin desplazar un día", () => {
+    expect(formatDate("2027-01-08")).toBe("08 de ene de 2027");
+    expect(formatDate("2027-01-08T03:00:00.000Z")).toBe("08 de ene de 2027");
   });
 });

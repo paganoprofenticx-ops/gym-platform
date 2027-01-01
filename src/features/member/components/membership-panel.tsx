@@ -1,16 +1,19 @@
 "use client";
 
 import { CreditCard } from "lucide-react";
-import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { describeExpiryDate, daysUntilDate } from "@/lib/billing/expiry";
 import type { MemberHomeData } from "@/features/member/queries";
+import { todayInTimeZone } from "@/lib/training/schedule";
 import { formatCurrencyARS, formatDate, formatDateTime } from "@/lib/utils";
 
 export function MembershipPanel({ data }: { data: MemberHomeData }) {
   const plans = data.plans ?? [];
   const payments = data.payments ?? [];
+  const today = todayInTimeZone(data.training.gymTimezone);
+  const daysLeft = data.membership ? daysUntilDate(data.membership.end_date, today) : null;
 
   return (
     <div className="space-y-4">
@@ -30,6 +33,13 @@ export function MembershipPanel({ data }: { data: MemberHomeData }) {
               <p className="font-mono text-xs text-muted-foreground">
                 {formatDate(data.membership.start_date)} → {formatDate(data.membership.end_date)}
               </p>
+              <p
+                className={`text-xs font-medium ${
+                  daysLeft !== null && daysLeft <= 7 ? "text-amber-300" : "text-muted-foreground"
+                }`}
+              >
+                {describeExpiryDate(data.membership.end_date, today, formatDate(data.membership.end_date))}
+              </p>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -42,16 +52,9 @@ export function MembershipPanel({ data }: { data: MemberHomeData }) {
 
       {plans.length ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-              Planes disponibles
-            </h2>
-            <Badge variant="outline">Pago en el gimnasio</Badge>
-          </div>
-          <Alert variant="warning" className="text-xs">
-            Los planes se abonan directamente en el local con el medio de pago que prefieras. Una vez
-            registrado el pago, tu membresía se activa automáticamente.
-          </Alert>
+          <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+            Planes disponibles
+          </h2>
           {plans.map((plan) => (
             <Card key={plan.id} className="overflow-hidden transition-colors hover:border-primary/30">
               <CardHeader className="pb-2">

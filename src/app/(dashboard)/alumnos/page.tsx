@@ -22,6 +22,7 @@ export default async function StudentsPage({
   const params = await searchParams;
   const context = await requireRole("admin", "trainer");
   const canWrite = can(context.role, "students:write");
+  const canSeePayments = can(context.role, "memberships:manage");
   const q = (params.q ?? "").trim();
   const status = STATUSES.includes(params.status as EntityStatus)
     ? (params.status as EntityStatus)
@@ -55,6 +56,23 @@ export default async function StudentsPage({
         .eq("status", "active"),
     ]);
   if (error) throw error;
+
+  // Solo los administradores ven fechas de cobro; los entrenadores no acceden a datos financieros.
+  const studentIds = (students ?? []).map((student) => student.id);
+  const { data: paymentRows } =
+    canSeePayments && studentIds.length
+      ? await supabase
+          .from("payments")
+          .select("student_id, paid_at")
+          .in("student_id", studentIds)
+          .eq("status", "confirmed")
+          .order("paid_at", { ascending: false })
+          .limit(studentIds.length * 10)
+      : { data: [] };
+  const lastPaymentDates: Record<string, string> = {};
+  for (const payment of paymentRows ?? []) {
+    if (!lastPaymentDates[payment.student_id]) lastPaymentDates[payment.student_id] = payment.paid_at;
+  }
 
   const users = (members ?? []).map((member) => {
     const profile = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles;
@@ -113,6 +131,7 @@ export default async function StudentsPage({
         trainers={trainers ?? []}
         users={users}
         canWrite={canWrite}
+        lastPaymentDates={canSeePayments ? lastPaymentDates : undefined}
       />
 
       {totalPages > 1 ? (

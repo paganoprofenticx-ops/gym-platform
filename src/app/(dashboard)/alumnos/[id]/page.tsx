@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { requireRole } from "@/lib/auth/guards";
 import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { formatCurrencyARS, formatDate } from "@/lib/utils";
+import { formatCurrencyARS, formatDate, formatDateTime } from "@/lib/utils";
 import { uuidSchema } from "@/lib/validation/common";
 
 export default async function StudentDetailPage({
@@ -116,7 +116,7 @@ export default async function StudentDetailPage({
                     <div>
                       <p className="font-medium">{planNames.get(m.plan_id) ?? "Plan"}</p>
                       <p className="text-xs text-muted-foreground">
-                        {formatDate(m.start_date)} → {formatDate(m.end_date)}
+                        Inicio {formatDate(m.start_date)} · Vence {formatDate(m.end_date)}
                       </p>
                     </div>
                     <Badge variant={m.status === "active" ? "default" : "outline"}>{m.status}</Badge>
@@ -144,7 +144,7 @@ export default async function StudentDetailPage({
                     <div>
                       <p className="font-semibold tabular-nums">{formatCurrencyARS(p.amount)}</p>
                       <p className="text-xs text-muted-foreground">
-                        {formatDate(p.paid_at)} · {p.method}
+                        Fecha de pago: {formatDateTime(p.paid_at)} · {p.method}
                       </p>
                     </div>
                     <Badge variant={p.status === "confirmed" ? "default" : "outline"}>{p.status}</Badge>

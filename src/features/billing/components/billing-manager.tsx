@@ -219,7 +219,7 @@ export function BillingManager({
                         </Badge>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {membership.plan_name} · {formatDate(membership.start_date)} →{" "}
+                        {membership.plan_name} · Inicio {formatDate(membership.start_date)} · Vence{" "}
                         {formatDate(membership.end_date)}
                       </p>
                     </div>
@@ -274,7 +274,7 @@ export function BillingManager({
                         {payment.provider ? <Badge variant="secondary">{payment.provider}</Badge> : null}
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {formatDateTime(payment.paid_at)} · {payment.method}
+                        Fecha de pago: {formatDateTime(payment.paid_at)} · {payment.method}
                         {payment.plan_name ? ` · ${payment.plan_name}` : ""}
                         {payment.notes ? ` · ${payment.notes}` : ""}
                       </p>

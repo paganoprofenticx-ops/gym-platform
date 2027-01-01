@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, CloudUpload, CreditCard, Dumbbell, History, Loader2, LockKeyhole, QrCode, Wifi, WifiOff } from "lucide-react";
+import { Bell, CalendarClock, CalendarDays, CloudUpload, CreditCard, Dumbbell, History, Loader2, LockKeyhole, QrCode, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ import { listPendingWorkouts, readSnapshot, saveSnapshot } from "@/lib/offline/d
 import { useOnline } from "@/lib/offline/online";
 import { syncPendingWorkouts } from "@/lib/offline/sync";
 import type { MemberHomeData } from "@/features/member/queries";
+import { describeMembershipExpiry, daysUntilDate } from "@/lib/billing/expiry";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { todayInTimeZone } from "@/lib/training/schedule";
 
@@ -38,10 +39,13 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [syncing, startSync] = useTransition();
 
+  const today = todayInTimeZone(data.training.gymTimezone);
+  const daysLeft = data.membership ? daysUntilDate(data.membership.end_date, today) : null;
   const hasActiveMembership =
     Boolean(data.membership) &&
     data.membership?.status === "active" &&
-    data.membership.end_date >= todayInTimeZone(data.training.gymTimezone);
+    daysLeft !== null &&
+    daysLeft >= 0;
   const activeTab: Tab =
     hasActiveMembership || !["train", "turnos", "pass"].includes(tab) ? tab : "membership";
 
@@ -133,12 +137,29 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
           </span>
         </div>
 
+        {hasActiveMembership && data.membership && daysLeft !== null && daysLeft <= 7 ? (
+          <Alert variant="warning" className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <span className="flex items-center gap-2 text-xs">
+              <CalendarClock className="size-4 shrink-0 text-amber-400" />
+              {describeMembershipExpiry(
+                data.membership.end_date,
+                today,
+                formatDate(data.membership.end_date),
+              )}
+            </span>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => setTab("membership")}>
+              Ver planes
+            </Button>
+          </Alert>
+        ) : null}
+
         {!hasActiveMembership ? (
           <Alert variant="warning" className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <span className="flex items-center gap-2 text-xs">
               <LockKeyhole className="size-4 shrink-0 text-amber-400" />
-              Tu membresía no está activa. Aboná en el gimnasio para habilitar entrenamientos, turnos,
-              pase QR y mediciones.
+              {data.membership
+                ? `${describeMembershipExpiry(data.membership.end_date, today, formatDate(data.membership.end_date))} Elegí un plan para habilitar entrenamientos, turnos, pase QR y mediciones.`
+                : "Tu membresía no está activa. Elegí un plan para habilitar entrenamientos, turnos, pase QR y mediciones."}
             </span>
             <Button size="sm" variant="outline" className="shrink-0" onClick={() => setTab("membership")}>
               Ver planes

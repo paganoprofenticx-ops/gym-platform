@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StudentForm, type StudentFormValues } from "@/features/students/components/student-form";
 import { deleteStudentAction, setStudentStatusAction } from "@/features/students/actions";
-import { getInitials } from "@/lib/utils";
+import { formatDate, getInitials } from "@/lib/utils";
 import type { EntityStatus, Tables } from "@/types/database";
 
 type Student = Tables<"students">;
@@ -51,12 +51,15 @@ export function StudentsManager({
   trainers,
   users,
   canWrite,
+  lastPaymentDates,
 }: {
   students: Student[];
   trainers: TrainerOption[];
   users: UserOption[];
   canWrite: boolean;
+  lastPaymentDates?: Record<string, string>;
 }) {
+  const canSeePayments = lastPaymentDates !== undefined;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<(StudentFormValues & { id: string }) | undefined>();
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
@@ -102,19 +105,25 @@ export function StudentsManager({
         />
       ) : (
         <div className="kinetic-mobile-cards overflow-visible rounded-xl border border-border bg-card sm:overflow-x-auto">
-          <table className="w-full min-w-0 text-left text-sm sm:min-w-[680px]">
+          <table
+            className={`w-full min-w-0 text-left text-sm ${
+              canSeePayments ? "sm:min-w-[820px]" : "sm:min-w-[680px]"
+            }`}
+          >
             <thead className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-3">Alumno</th>
                 <th className="px-4 py-3">DNI</th>
                 <th className="px-4 py-3">Entrenador</th>
                 <th className="px-4 py-3">Estado</th>
+                {canSeePayments ? <th className="px-4 py-3">Último pago</th> : null}
                 {canWrite ? <th className="px-4 py-3 text-right">Acciones</th> : null}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {students.map((student) => {
                 const trainer = trainers.find((t) => t.id === student.trainer_id);
+                const lastPayment = lastPaymentDates?.[student.id];
                 return (
                   <tr key={student.id} className="hover:bg-accent/40">
                     <td data-label="Alumno" className="px-4 py-3">
@@ -139,6 +148,11 @@ export function StudentsManager({
                     <td data-label="Estado" className="px-4 py-3">
                       <Badge variant={statusVariant(student.status)}>{STATUS_LABEL[student.status]}</Badge>
                     </td>
+                    {canSeePayments ? (
+                      <td data-label="Último pago" className="px-4 py-3 text-muted-foreground">
+                        {lastPayment ? formatDate(lastPayment) : "Sin pagos"}
+                      </td>
+                    ) : null}
                     {canWrite ? (
                       <td data-label="" className="px-4 py-3">
                         <div className="flex flex-wrap justify-end gap-1">
