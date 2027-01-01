@@ -307,3 +307,32 @@ export async function voidPaymentAction(paymentId: string): Promise<ActionResult
   }
 }
 
+export async function updateBillingCutoffDayAction(
+  day: number,
+): Promise<ActionResult<{ billingCutoffDay: number }>> {
+  try {
+    const context = await requireActionPermission("memberships:manage");
+    if (!Number.isInteger(day) || day < 1 || day > 28) {
+      throw new AppError("VALIDATION_ERROR", "El día de corte debe estar entre 1 y 28");
+    }
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("gyms")
+      .update({ billing_cutoff_day: day })
+      .eq("id", context.gymId);
+    if (error) throw error;
+    await logSystemAudit({
+      gymId: context.gymId,
+      actorUserId: context.userId,
+      action: "settings_change",
+      entityType: "gyms",
+      entityId: context.gymId,
+      details: { billing_cutoff_day: day },
+    });
+    revalidateBilling();
+    return success({ billingCutoffDay: day });
+  } catch (error) {
+    return failure(error);
+  }
+}
+

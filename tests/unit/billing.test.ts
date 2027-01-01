@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { calculateProration, nextCutoffDate } from "@/lib/billing/cutoff";
 import { daysUntilDate, describeExpiryDate, describeMembershipExpiry } from "@/lib/billing/expiry";
 import { verifyWebhookSignature } from "@/lib/mercadopago";
 import { formatDate } from "@/lib/utils";
@@ -168,5 +169,67 @@ describe("aviso de vencimiento de la membresía", () => {
   it("formatea fechas calendarizadas sin desplazar un día", () => {
     expect(formatDate("2027-01-08")).toBe("08 de ene de 2027");
     expect(formatDate("2027-01-08T03:00:00.000Z")).toBe("08 de ene de 2027");
+  });
+});
+
+describe("corte mensual y prorrateo", () => {
+  it("calcula el próximo corte del día configurado, acotado a 1..28", () => {
+    expect(nextCutoffDate("2027-01-01", 5)).toBe("2027-02-05");
+    expect(nextCutoffDate("2027-01-20", 5)).toBe("2027-02-05");
+    expect(nextCutoffDate("2027-12-20", 5)).toBe("2028-01-05");
+    expect(nextCutoffDate("2027-01-20", 31)).toBe("2027-02-28");
+  });
+
+  it("vence el día 5 del mes siguiente con cuota completa cuando se abona antes del corte", () => {
+    expect(
+      calculateProration({ planPrice: 30000, durationDays: 30, startDate: "2027-01-01" }),
+    ).toEqual({
+      periodStart: "2027-01-01",
+      endDate: "2027-02-05",
+      amount: 30000,
+      isProrated: false,
+      chargedDays: 36,
+      cycleDays: 36,
+    });
+  });
+
+  it("prorratea los días del ciclo cuando el alta es posterior al corte", () => {
+    expect(
+      calculateProration({ planPrice: 31000, durationDays: 30, startDate: "2027-01-20" }),
+    ).toEqual({
+      periodStart: "2027-01-20",
+      endDate: "2027-02-05",
+      amount: 17000,
+      isProrated: true,
+      chargedDays: 17,
+      cycleDays: 31,
+    });
+  });
+
+  it("renueva mes completo desde el día posterior al vencimiento activo", () => {
+    expect(
+      calculateProration({
+        planPrice: 30000,
+        durationDays: 30,
+        startDate: "2027-01-28",
+        activeMembershipEndDate: "2027-02-05",
+      }),
+    ).toMatchObject({
+      periodStart: "2027-02-06",
+      endDate: "2027-03-05",
+      amount: 30000,
+      isProrated: false,
+    });
+  });
+
+  it("respeta la duración completa en planes no mensuales", () => {
+    expect(
+      calculateProration({ planPrice: 90000, durationDays: 90, startDate: "2027-01-20" }),
+    ).toMatchObject({
+      periodStart: "2027-01-20",
+      endDate: "2027-04-19",
+      amount: 90000,
+      isProrated: false,
+    });
   });
 });

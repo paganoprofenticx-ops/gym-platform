@@ -71,6 +71,10 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
    - Comunicar a los alumnos que pueden ver horarios, cupos disponibles y reservar/cancelar desde la pestaña **Turnos** de `/mi`.
    - El personal gestiona reservas, asistencia y altas manuales desde **Agenda del día** en `/turnos`.
 
+7b. **Corte mensual de membresías**
+   - Aplicar `supabase/migrations/0026_billing_cutoff.sql` (columna `gyms.billing_cutoff_day`, default 5, y vigencia hasta el corte inclusive).
+   - Configurar el día de corte por gimnasio desde `/membresias` («Día de corte» → «Guardar corte»). El alta posterior al corte prorratea el importe sugerido hasta el próximo corte; el admin puede ajustarlo antes de guardar.
+
 8. **Cumplimiento legal obligatorio (antes de exponer la app)**
    - Aplicar `supabase/migrations/0025_legal_compliance.sql` (`legal_consents` y `data_subject_requests` con RLS).
    - Configurar `NEXT_PUBLIC_LEGAL_ENTITY_NAME`, `NEXT_PUBLIC_LEGAL_ENTITY_DETAILS` y `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL` con datos reales y un correo de privacidad monitorizado (ver [docs/legal/CONFIGURACION_LEGAL.md](docs/legal/CONFIGURACION_LEGAL.md)).
@@ -86,4 +90,4 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
 - El E2E encontró y permitió corregir dos defectos reales: validación de selects vacíos en el formulario de turnos y superposición de la barra de navegación inferior móvil sobre el botón de reserva (`pb-28` en `/mi`).
 - Se sincronizó `PAGE_CACHE_NAME` (`kinetic-pages-v8`) con `VERSION` en `public/sw.js` para que el logout borre efectivamente el HTML privado cacheado.
 - Next.js 16 reemplaza `Vary` en respuestas RSC dinámicas; la protección efectiva contra caché compartida es `Cache-Control: private, no-store` más `X-Kinetic-Private: 1`, aplicados por `src/proxy.ts` y verificados por E2E.
-- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0025_legal_compliance.sql` (agrega `legal_consents`, `data_subject_requests` y sus políticas RLS; `0020`–`0024` no modificaron columnas de tablas existentes salvo las documentadas en cada migración).
+- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0026_billing_cutoff.sql` (agrega `gyms.billing_cutoff_day`, `legal_consents` y `data_subject_requests` con sus políticas RLS; `0020`–`0024` no modificaron columnas de tablas existentes salvo las documentadas en cada migración).

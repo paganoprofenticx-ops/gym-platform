@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
@@ -17,6 +18,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormField } from "@/components/shared/form-field";
 import { savePaymentAction } from "@/features/billing/actions";
+import { calculateProration } from "@/lib/billing/cutoff";
+import { todayInTimeZone } from "@/lib/training/schedule";
+import { formatCurrencyARS, formatDate } from "@/lib/utils";
 import { paymentSchema, type PaymentInput } from "@/lib/validation/billing";
 import type { BillingData } from "@/features/billing/queries";
 
@@ -24,13 +28,18 @@ export function PaymentForm({
   onOpenChange,
   students,
   plans,
+  memberships,
+  billingCutoffDay,
   defaultStudentId,
 }: {
   onOpenChange: (open: boolean) => void;
   students: BillingData["students"];
   plans: BillingData["plans"];
+  memberships: BillingData["memberships"];
+  billingCutoffDay: number;
   defaultStudentId?: string;
 }) {
+  const [amountEdited, setAmountEdited] = useState(false);
   const {
     register,
     handleSubmit,
@@ -48,7 +57,7 @@ export function PaymentForm({
       paid_at: new Date().toISOString(),
       method: "cash",
       status: "confirmed",
-      period_start: "",
+      period_start: todayInTimeZone(),
       period_end: "",
       notes: "",
     },
@@ -58,6 +67,41 @@ export function PaymentForm({
   const planId = useWatch({ control, name: "plan_id" }) ?? "";
   const method = useWatch({ control, name: "method" });
   const status = useWatch({ control, name: "status" });
+  const periodStart = useWatch({ control, name: "period_start" }) ?? "";
+
+  const selectedPlan = plans.find((plan) => plan.id === planId);
+  const activeMembershipEndDate = useMemo(() => {
+    const today = todayInTimeZone();
+    return (
+      memberships
+        .filter(
+          (m) => m.student_id === studentId && m.status === "active" && m.end_date >= today,
+        )
+        .sort((a, b) => b.end_date.localeCompare(a.end_date))[0]?.end_date ?? null
+    );
+  }, [memberships, studentId]);
+
+  const proration = useMemo(
+    () =>
+      selectedPlan && /^\d{4}-\d{2}-\d{2}$/.test(periodStart)
+        ? calculateProration({
+            planPrice: selectedPlan.price,
+            durationDays: selectedPlan.duration_days,
+            startDate: periodStart,
+            cutoffDay: billingCutoffDay,
+            activeMembershipEndDate,
+          })
+        : null,
+    [selectedPlan, periodStart, billingCutoffDay, activeMembershipEndDate],
+  );
+
+  useEffect(() => {
+    if (!proration) return;
+    setValue("period_end", proration.endDate);
+    if (!amountEdited) setValue("amount", proration.amount);
+  }, [proration, amountEdited, setValue]);
+
+  const amountField = register("amount", { valueAsNumber: true });
 
   async function onSubmit(values: PaymentInput) {
     const result = await savePaymentAction(values);
@@ -84,14 +128,19 @@ export function PaymentForm({
         <DialogHeader>
           <DialogTitle>Registrar pago manual</DialogTitle>
           <DialogDescription>
-            Un pago confirmado activa o renueva la membresía del alumno en forma atómica.
+            Un pago confirmado activa o renueva la membresía hasta el corte mensual del día{" "}
+            {billingCutoffDay}.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <input type="hidden" {...register("period_end")} />
           <FormField label="Alumno" htmlFor="payment-student" error={errors.student_id?.message}>
             <Select
               value={studentId}
-              onValueChange={(value) => setValue("student_id", value, { shouldValidate: true })}
+              onValueChange={(value) => {
+                setAmountEdited(false);
+                setValue("student_id", value, { shouldValidate: true });
+              }}
             >
               <SelectTrigger id="payment-student">
                 <SelectValue placeholder="Seleccioná un alumno" />
@@ -109,9 +158,8 @@ export function PaymentForm({
             <Select
               value={planId}
               onValueChange={(value) => {
-                const plan = plans.find((item) => item.id === value);
-                setValue("plan_id", value);
-                if (plan) setValue("amount", plan.price, { shouldValidate: true });
+                setAmountEdited(false);
+                setValue("plan_id", value, { shouldValidate: true });
               }}
             >
               <SelectTrigger id="payment-plan">
@@ -133,7 +181,11 @@ export function PaymentForm({
                 type="number"
                 step="0.01"
                 min="0"
-                {...register("amount", { valueAsNumber: true })}
+                {...amountField}
+                onChange={(event) => {
+                  setAmountEdited(true);
+                  void amountField.onChange(event);
+                }}
               />
             </FormField>
             <FormField label="Método" htmlFor="payment-method" error={errors.method?.message}>
@@ -176,6 +228,20 @@ export function PaymentForm({
               <Input id="payment-period-start" type="date" {...register("period_start")} />
             </FormField>
           </div>
+          {proration ? (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">
+                Vence el {formatDate(proration.endDate)}
+                {proration.isProrated
+                  ? ` · Proporcional: ${proration.chargedDays} de ${proration.cycleDays} días`
+                  : " · Cuota completa"}
+              </p>
+              <p>
+                Importe sugerido: {formatCurrencyARS(proration.amount)}
+                {amountEdited ? " (ajustaste el importe manualmente)" : " (se precarga automáticamente)"}
+              </p>
+            </div>
+          ) : null}
           <FormField label="Notas" htmlFor="payment-notes" error={errors.notes?.message}>
             <Input id="payment-notes" placeholder="Referencia, comprobante, etc." {...register("notes")} />
           </FormField>

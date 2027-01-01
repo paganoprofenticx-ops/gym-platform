@@ -131,7 +131,8 @@ const migrations = readdirSync("supabase/migrations")
   .map((name) => Number(name.slice(0, 4)))
   .sort((a, b) => a - b);
 const continuous = migrations.length > 0 && migrations.every((num, index) => num === index + 1);
-check("Migraciones SQL numeradas sin huecos (0001..0025)", continuous, `${migrations.length} migraciones`);
+check(`Migraciones SQL numeradas sin huecos (0001..${String(migrations.length).padStart(4, "0")})`,
+  continuous, `${migrations.length} migraciones`);
 
 const securityAudit = spawnSync(process.execPath, ["scripts/audit-security.mjs"], { encoding: "utf8" });
 check("Auditoría de seguridad sin hallazgos", securityAudit.status === 0,

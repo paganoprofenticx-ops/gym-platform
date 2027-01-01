@@ -24,6 +24,7 @@ import {
   cancelMembershipAction,
   confirmPaymentAction,
   refreshMembershipStatusesAction,
+  updateBillingCutoffDayAction,
   voidPaymentAction,
 } from "@/features/billing/actions";
 import type { BillingData, BillingPlan } from "@/features/billing/queries";
@@ -59,7 +60,19 @@ export function BillingManager({
   const [paymentFormOpen, setPaymentFormOpen] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<string | null>(null);
   const [voidTarget, setVoidTarget] = useState<string | null>(null);
+  const [cutoffDay, setCutoffDay] = useState(data.billingCutoffDay);
   const [pending, startTransition] = useTransition();
+
+  function saveCutoff() {
+    startTransition(async () => {
+      const result = await updateBillingCutoffDayAction(cutoffDay);
+      if (!result.ok) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(`Corte mensual configurado para el día ${cutoffDay}`);
+    });
+  }
 
   function refreshExpirations() {
     startTransition(async () => {
@@ -95,10 +108,35 @@ export function BillingManager({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Membresías y pagos</h1>
           <p className="text-sm text-muted-foreground">
-            Planes, vencimientos y cobros confirmados con activación automática.
+            Corte mensual el día {data.billingCutoffDay} de cada mes; los cobros confirmados activan
+            o renuevan la membresía hasta ese día.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+            <span>Día de corte</span>
+            <select
+              aria-label="Día de corte mensual"
+              value={cutoffDay}
+              disabled={pending}
+              onChange={(event) => setCutoffDay(Number(event.target.value))}
+              className="rounded bg-transparent font-mono text-sm font-semibold text-foreground focus:outline-none"
+            >
+              {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+                <option key={day} value={day}>
+                  Día {day}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending || cutoffDay === data.billingCutoffDay}
+            onClick={saveCutoff}
+          >
+            Guardar corte
+          </Button>
           <Badge variant={data.mercadopagoConfigured ? "default" : "outline"}>
             {data.mercadopagoConfigured ? "Mercado Pago configurado" : "Mercado Pago sin configurar"}
           </Badge>
@@ -309,6 +347,7 @@ export function BillingManager({
           onOpenChange={setMembershipFormOpen}
           students={data.students}
           plans={data.plans}
+          billingCutoffDay={data.billingCutoffDay}
           defaultStudentId={defaultStudentId}
         />
       ) : null}
@@ -317,6 +356,8 @@ export function BillingManager({
           onOpenChange={setPaymentFormOpen}
           students={data.students}
           plans={data.plans}
+          memberships={data.memberships}
+          billingCutoffDay={data.billingCutoffDay}
           defaultStudentId={defaultStudentId}
         />
       ) : null}

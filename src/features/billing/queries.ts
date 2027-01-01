@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/guards";
+import { DEFAULT_BILLING_CUTOFF_DAY } from "@/lib/billing/cutoff";
 import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 import type {
   MembershipStatus,
@@ -52,14 +53,15 @@ export type BillingData = {
   memberships: BillingMembership[];
   payments: BillingPayment[];
   students: { id: string; first_name: string; last_name: string }[];
+  billingCutoffDay: number;
   mercadopagoConfigured: boolean;
 };
 
 export async function getBillingData(): Promise<BillingData> {
-  await requireRole("super_admin", "admin");
+  const context = await requireRole("super_admin", "admin");
   const supabase = await createClient();
 
-  const [planRows, membershipRows, paymentRows, studentRows] = await Promise.all([
+  const [planRows, membershipRows, paymentRows, studentRows, gymRow] = await Promise.all([
     supabase
       .from("membership_plans")
       .select(
@@ -79,6 +81,7 @@ export async function getBillingData(): Promise<BillingData> {
       .order("paid_at", { ascending: false })
       .limit(200),
     supabase.from("students").select("id, first_name, last_name").order("last_name").limit(500),
+    supabase.from("gyms").select("billing_cutoff_day").eq("id", context.gymId).maybeSingle(),
   ]);
 
   const studentNames = new Map(
@@ -108,6 +111,7 @@ export async function getBillingData(): Promise<BillingData> {
       first_name: s.first_name,
       last_name: s.last_name,
     })),
+    billingCutoffDay: gymRow.data?.billing_cutoff_day ?? DEFAULT_BILLING_CUTOFF_DAY,
     mercadopagoConfigured: isMercadoPagoConfigured(),
   };
 }

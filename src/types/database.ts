@@ -64,6 +64,7 @@ type GymRow = Timestamps & {
   name: string;
   timezone: string;
   currency: string;
+  billing_cutoff_day: number;
   settings: Json;
   logo_path: string | null;
 };

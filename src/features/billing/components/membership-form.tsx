@@ -17,26 +17,31 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FormField } from "@/components/shared/form-field";
 import { saveMembershipAction } from "@/features/billing/actions";
+import { isMonthlyPlan, nextCutoffDate } from "@/lib/billing/cutoff";
+import { addDays, todayInTimeZone } from "@/lib/training/schedule";
 import { membershipSchema, type MembershipInput } from "@/lib/validation/billing";
 import type { BillingData } from "@/features/billing/queries";
-
-const today = () => new Date().toISOString().slice(0, 10);
-const plusDays = (days: number) =>
-  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 export function MembershipForm({
   onOpenChange,
   students,
   plans,
+  billingCutoffDay,
   defaultStudentId,
 }: {
   onOpenChange: (open: boolean) => void;
   students: BillingData["students"];
   plans: BillingData["plans"];
+  billingCutoffDay: number;
   defaultStudentId?: string;
 }) {
+  const today = todayInTimeZone();
   const activePlans = plans.filter((plan) => plan.is_active);
   const initialPlan = activePlans[0];
+  const endDateFor = (start: string, durationDays: number) =>
+    isMonthlyPlan(durationDays)
+      ? nextCutoffDate(start, billingCutoffDay)
+      : addDays(start, durationDays - 1);
   const {
     register,
     handleSubmit,
@@ -48,8 +53,8 @@ export function MembershipForm({
     defaultValues: {
       student_id: defaultStudentId ?? "",
       plan_id: initialPlan?.id ?? "",
-      start_date: today(),
-      end_date: plusDays(initialPlan?.duration_days ?? 30),
+      start_date: today,
+      end_date: endDateFor(today, initialPlan?.duration_days ?? 30),
       auto_renew: false,
     },
   });
@@ -101,13 +106,10 @@ export function MembershipForm({
                 setValue("plan_id", value, { shouldValidate: true });
                 const plan = activePlans.find((item) => item.id === value);
                 if (plan) {
-                  const start = startDate || today();
-                  const end = new Date(
-                    new Date(`${start}T12:00:00`).getTime() + plan.duration_days * 86_400_000,
-                  )
-                    .toISOString()
-                    .slice(0, 10);
-                  setValue("end_date", end, { shouldValidate: true });
+                  const start = startDate || today;
+                  setValue("end_date", endDateFor(start, plan.duration_days), {
+                    shouldValidate: true,
+                  });
                 }
               }}
             >
