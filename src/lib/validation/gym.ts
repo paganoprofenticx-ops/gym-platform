@@ -63,6 +63,20 @@ export const exerciseSchemaStrict = exerciseSchema.refine(
   { path: ["media_type"], error: "Indicá si el archivo es imagen o video" },
 );
 
+/**
+ * El formulario representa «sin archivo» con "" en los inputs ocultos, mientras
+ * que la base de datos usa null. Acepta "" para no bloquear la creación de
+ * ejercicios sin imagen ni video; `saveExerciseAction` lo convierte a null.
+ */
+export const exerciseFormSchema = exerciseSchema
+  .extend({
+    media_type: z.union([z.enum(["image", "video"]), z.literal("")]).optional().nullable(),
+  })
+  .refine((value) => !value.media_path || Boolean(value.media_type), {
+    path: ["media_type"],
+    error: "Indicá si el archivo es imagen o video",
+  });
+
 export type ExerciseInput = z.infer<typeof exerciseSchema>;
 
 /** La ruta de media debe pertenecer al bucket privado del gimnasio activo. */

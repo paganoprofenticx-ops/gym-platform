@@ -38,12 +38,10 @@ export function ExercisesManager({
   exercises,
   categories,
   canWrite,
-  gymId,
 }: {
   exercises: Exercise[];
   categories: Category[];
   canWrite: boolean;
-  gymId: string;
 }) {
   const [tab, setTab] = useState<"exercises" | "categories">("exercises");
   const [query, setQuery] = useState("");
@@ -271,7 +269,6 @@ export function ExercisesManager({
         onOpenChange={setExerciseOpen}
         exercise={editingExercise}
         categories={categoryOptions}
-        gymId={gymId}
       />
       <CategoryForm
         open={categoryOpen}

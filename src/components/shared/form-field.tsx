@@ -7,6 +7,7 @@ export function FormField({
   htmlFor,
   error,
   hint,
+  required,
   className,
   children,
 }: {
@@ -14,12 +15,16 @@ export function FormField({
   htmlFor: string;
   error?: string;
   hint?: string;
+  required?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
+      <Label htmlFor={htmlFor}>
+        {label}
+        {required ? <span className="ml-0.5 text-destructive" aria-hidden="true">*</span> : null}
+      </Label>
       {children}
       {error ? (
         <p className="text-xs text-destructive" role="alert">

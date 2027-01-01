@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FormField } from "@/components/shared/form-field";
 import { ExerciseMediaUpload } from "@/features/exercises/components/exercise-media-upload";
 import { saveExerciseAction } from "@/features/exercises/actions";
-import { exerciseSchemaStrict } from "@/lib/validation/gym";
+import { exerciseFormSchema } from "@/lib/validation/gym";
 import type { DifficultyLevel, ExerciseType, MediaType } from "@/types/database";
 
 export type ExerciseFormValues = {
@@ -61,13 +61,11 @@ export function ExerciseForm({
   onOpenChange,
   exercise,
   categories,
-  gymId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   exercise?: ExerciseFormValues & { id: string };
   categories: CategoryOption[];
-  gymId: string;
 }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -79,7 +77,7 @@ export function ExerciseForm({
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<ExerciseFormValues>({
-    resolver: zodResolver(exerciseSchemaStrict) as unknown as Resolver<ExerciseFormValues>,
+    resolver: zodResolver(exerciseFormSchema) as unknown as Resolver<ExerciseFormValues>,
     defaultValues: DEFAULT_VALUES,
   });
 
@@ -132,7 +130,7 @@ export function ExerciseForm({
           {serverError ? <p className="text-sm text-destructive" role="alert">{serverError}</p> : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Nombre" htmlFor="exercise_name" error={errors.name?.message}>
+            <FormField label="Nombre" htmlFor="exercise_name" required error={errors.name?.message}>
               <Input id="exercise_name" {...register("name")} />
             </FormField>
             <FormField label="Categoría" htmlFor="category_id" error={errors.category_id?.message}>
@@ -154,7 +152,7 @@ export function ExerciseForm({
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Músculo principal" htmlFor="primary_muscle" error={errors.primary_muscle?.message}>
+            <FormField label="Músculo principal" htmlFor="primary_muscle" required error={errors.primary_muscle?.message}>
               <Input id="primary_muscle" placeholder="Pecho, Espalda, Cuádriceps..." {...register("primary_muscle")} />
             </FormField>
             <FormField label="Músculos secundarios" htmlFor="secondary_muscles" hint="Separados por comas">
@@ -208,7 +206,6 @@ export function ExerciseForm({
           <input type="hidden" {...register("media_path")} />
           <input type="hidden" {...register("media_type")} />
           <ExerciseMediaUpload
-            gymId={gymId}
             mediaPath={mediaPath ?? ""}
             mediaType={mediaType ?? ""}
             onMediaChange={(value) => {

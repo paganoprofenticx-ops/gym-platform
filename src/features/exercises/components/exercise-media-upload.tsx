@@ -5,6 +5,9 @@ import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { MediaPreview } from "@/features/exercises/components/media-preview";
 import {
+  createExerciseMediaUploadUrlAction,
+} from "@/features/exercises/actions";
+import {
   EXERCISE_MEDIA_MAX_BYTES,
   EXERCISE_MEDIA_MIME_TYPES,
   type ExerciseMediaMime,
@@ -12,12 +15,10 @@ import {
 import type { MediaType } from "@/types/database";
 
 export function ExerciseMediaUpload({
-  gymId,
   mediaPath,
   mediaType,
   onMediaChange,
 }: {
-  gymId: string;
   mediaPath: string;
   mediaType: MediaType | "";
   onMediaChange: (value: { media_path: string; media_type: MediaType } | null) => void;
@@ -28,7 +29,9 @@ export function ExerciseMediaUpload({
     if (!file) return;
     const extension = EXERCISE_MEDIA_MIME_TYPES[file.type as ExerciseMediaMime];
     if (!extension) {
-      toast.error("Formato no admitido. Usá JPG, PNG, WebP, MP4 o WebM.");
+      toast.error("Formato no admitido. Usá JPG, PNG, WebP, MP4 o WebM.", {
+        description: file.type ? `Tipo detectado: ${file.type}` : "El navegador no informó el tipo del archivo.",
+      });
       return;
     }
     if (file.size > EXERCISE_MEDIA_MAX_BYTES) {
@@ -36,26 +39,40 @@ export function ExerciseMediaUpload({
       return;
     }
 
-    const path = `${gymId}/exercises/${crypto.randomUUID()}.${extension}`;
     setUploading(true);
     try {
-      // @supabase/ssr pesa ~275 KB en cliente: solo se carga al subir un archivo.
-      const { createClient } = await import("@/lib/supabase/browser");
-      const supabase = createClient();
-      const { error } = await supabase.storage
+      // La URL firmada se genera en el servidor con la sesión y los permisos del rol;
+      // @supabase/storage-js pesa ~116 KB y se carga solo al subir un archivo.
+      const signed = await createExerciseMediaUploadUrlAction({
+        mimeType: file.type,
+        sizeBytes: file.size,
+      });
+      if (!signed.ok) {
+        toast.error("No se pudo preparar la subida", { description: signed.error.message });
+        return;
+      }
+
+      const { StorageClient } = await import("@supabase/storage-js");
+      const storage = new StorageClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+      const { error } = await storage
         .from("exercise-media")
-        .upload(path, file, { contentType: file.type, upsert: false });
+        .uploadToSignedUrl(signed.data.path, signed.data.token, file, {
+          contentType: file.type,
+          upsert: false,
+        });
       if (error) {
         toast.error("No se pudo subir el archivo", { description: error.message });
         return;
       }
       onMediaChange({
-        media_path: path,
+        media_path: signed.data.path,
         media_type: extension === "mp4" || extension === "webm" ? "video" : "image",
       });
       toast.success("Archivo subido. Guardá el ejercicio para vincularlo.");
-    } catch {
-      toast.error("No se pudo subir el archivo");
+    } catch (error) {
+      toast.error("No se pudo subir el archivo", {
+        description: error instanceof Error ? error.message : "Error de red o de permisos",
+      });
     } finally {
       setUploading(false);
     }
@@ -63,7 +80,9 @@ export function ExerciseMediaUpload({
 
   return (
     <div className="space-y-2">
-      <label className="block text-sm font-medium">Demostración (imagen o video, máx. 20 MB)</label>
+      <label className="block text-sm font-medium">
+        Demostración (opcional: imagen o video, máx. 20 MB)
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent">
           {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}

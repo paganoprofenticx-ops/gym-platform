@@ -7,7 +7,10 @@ import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import {
   exerciseSchemaStrict,
   exerciseCategorySchema,
+  EXERCISE_MEDIA_MAX_BYTES,
+  EXERCISE_MEDIA_MIME_TYPES,
   isValidExerciseMediaPath,
+  type ExerciseMediaMime,
 } from "@/lib/validation/gym";
 import { uuidSchema } from "@/lib/validation/common";
 import type { ExerciseInput, ExerciseCategoryInput } from "@/lib/validation/gym";
@@ -145,6 +148,44 @@ export async function saveExerciseAction(
     if (error) throw error;
     revalidatePath("/ejercicios");
     return success({ id: data.id });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/**
+ * Genera una URL firmada de subida para `exercise-media`. La subida se hace
+ * directo a Storage con el token, sin depender de las cookies del navegador;
+ * los permisos y el tamaño se validan acá con la sesión del servidor.
+ */
+export async function createExerciseMediaUploadUrlAction(input: {
+  mimeType: string;
+  sizeBytes: number;
+}): Promise<ActionResult<{ path: string; token: string }>> {
+  try {
+    const context = await requireActionPermission("exercises:write");
+    const extension = EXERCISE_MEDIA_MIME_TYPES[input.mimeType as ExerciseMediaMime];
+    if (!extension) {
+      throw new AppError("VALIDATION_ERROR", "Formato no admitido. Usá JPG, PNG, WebP, MP4 o WebM.");
+    }
+    if (input.sizeBytes <= 0 || input.sizeBytes > EXERCISE_MEDIA_MAX_BYTES) {
+      throw new AppError("VALIDATION_ERROR", "El archivo supera el límite de 20 MB o está vacío.");
+    }
+
+    const path = `${context.gymId}/exercises/${crypto.randomUUID()}.${extension}`;
+    if (!isValidExerciseMediaPath(context.gymId, path)) {
+      throw new AppError("VALIDATION_ERROR", "Ruta de archivo inválida");
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .storage
+      .from("exercise-media")
+      .createSignedUploadUrl(path);
+    if (error) {
+      throw new AppError("STORAGE_ERROR", `No se autorizó la subida: ${error.message}`);
+    }
+    return success({ path, token: data.token });
   } catch (error) {
     return failure(error);
   }

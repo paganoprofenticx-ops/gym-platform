@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   exerciseCategorySchema,
+  exerciseFormSchema,
   exerciseSchemaStrict,
   gymSchema,
   gymUpdateSchema,
@@ -58,6 +59,33 @@ describe("validación de módulos del panel", () => {
     expect(exerciseSchemaStrict.safeParse({ ...exercise, media_path: "a.png" }).success).toBe(false);
     expect(
       exerciseSchemaStrict.safeParse({ ...exercise, media_path: "a.png", media_type: "image" }).success,
+    ).toBe(true);
+  });
+
+  it("permite crear un ejercicio sin imagen ni video desde el formulario", () => {
+    const formValues = {
+      name: "Sentadilla",
+      description: "",
+      category_id: "",
+      primary_muscle: "Piernas",
+      secondary_muscles_text: "",
+      exercise_type: "strength",
+      equipment_text: "",
+      media_path: "",
+      media_type: "",
+      technical_cues: "",
+      difficulty: "beginner",
+      is_active: true,
+    };
+    const parsed = exerciseFormSchema.safeParse(formValues);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.media_type).toBe("");
+      expect(parsed.data.media_path).toBe("");
+    }
+    expect(exerciseFormSchema.safeParse({ ...formValues, media_path: "a.jpg" }).success).toBe(false);
+    expect(
+      exerciseFormSchema.safeParse({ ...formValues, media_path: "a.jpg", media_type: "image" }).success,
     ).toBe(true);
   });
 

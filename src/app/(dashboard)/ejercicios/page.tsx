@@ -26,7 +26,6 @@ export default async function ExercisesPage() {
       exercises={exercises ?? []}
       categories={categories ?? []}
       canWrite={can(context.role, "exercises:write")}
-      gymId={context.gymId}
     />
   );
 }
