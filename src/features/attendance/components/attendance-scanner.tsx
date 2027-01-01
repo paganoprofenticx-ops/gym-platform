@@ -313,6 +313,24 @@ export function AttendanceScanner({
                       ? ` (${formatDate(lastResult.data.membership.endDate)})`
                       : ""}
                   </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px]">
+                    <span className="rounded-md border border-white/10 bg-black/25 px-2 py-0.5">
+                      {lastResult.data.studentProgress.visitsThisMonth} ingreso
+                      {lastResult.data.studentProgress.visitsThisMonth === 1 ? "" : "s"} este mes
+                    </span>
+                    <span className="rounded-md border border-white/10 bg-black/25 px-2 py-0.5">
+                      Racha {lastResult.data.studentProgress.streakDays}d
+                    </span>
+                    <span className="rounded-md border border-white/10 bg-black/25 px-2 py-0.5">
+                      {lastResult.data.studentProgress.workoutSessions} sesión
+                      {lastResult.data.studentProgress.workoutSessions === 1 ? "" : "es"}
+                    </span>
+                    {lastResult.data.studentProgress.lastVisitAt ? (
+                      <span className="rounded-md border border-white/10 bg-black/25 px-2 py-0.5">
+                        Último: {formatDateTime(lastResult.data.studentProgress.lastVisitAt)}
+                      </span>
+                    ) : null}
+                  </div>
                   {lastResult.data.storageNotice ? (
                     <p className="mt-1 text-[11px] text-amber-300">{lastResult.data.storageNotice}</p>
                   ) : null}

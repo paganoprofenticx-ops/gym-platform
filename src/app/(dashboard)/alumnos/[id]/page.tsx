@@ -25,7 +25,7 @@ export default async function StudentDetailPage({
   const { data: student } = await supabase.from("students").select("*").eq("id", id).maybeSingle();
   if (!student) notFound();
 
-  const [memberships, payments, routines, sessions, measurements] = await Promise.all([
+  const [memberships, payments, routines, sessions, attendances, measurements] = await Promise.all([
     supabase
       .from("memberships")
       .select("id, start_date, end_date, status, plan_id")
@@ -49,6 +49,12 @@ export default async function StudentDetailPage({
       .select("id, status, started_at, finished_at, routine_id")
       .eq("student_id", id)
       .order("started_at", { ascending: false })
+      .limit(8),
+    supabase
+      .from("attendance_logs")
+      .select("id, checked_in_at, method, status")
+      .eq("student_id", id)
+      .order("checked_in_at", { ascending: false })
       .limit(8),
     supabase
       .from("body_measurements")
@@ -196,6 +202,25 @@ export default async function StudentDetailPage({
                 </ul>
               ) : (
                 <p className="mt-2 text-sm text-muted-foreground">Aún no registró entrenamientos.</p>
+              )}
+            </div>
+            <div className="border-t border-border pt-3">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                Últimos ingresos ({attendances.data?.length ?? 0})
+              </p>
+              {attendances.data?.length ? (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {attendances.data.map((a) => (
+                    <li key={a.id} className="flex items-center justify-between gap-2">
+                      <span>{formatDateTime(a.checked_in_at)}</span>
+                      <Badge variant={a.status === "granted" ? "outline" : "destructive"}>
+                        {a.method === "qr" ? "Pase QR" : "Manual"}
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">Aún no registró ingresos.</p>
               )}
             </div>
           </CardContent>

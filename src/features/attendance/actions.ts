@@ -5,8 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { requireActionPermission } from "@/lib/auth/guards";
 import { logSystemAudit } from "@/lib/audit";
 import { verifyAccessPassToken } from "@/lib/attendance/token";
+import { summarizeStudentProgress, type StudentProgressSummary } from "@/lib/attendance/progress";
 import { AppError, failure, success, type ActionResult } from "@/lib/errors";
 import { DEFAULT_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
+import { todayInTimeZone } from "@/lib/training/schedule";
 import { uuidSchema } from "@/lib/validation/common";
 
 export type CheckInResult = {
@@ -26,6 +28,7 @@ export type CheckInResult = {
     endDate: string | null;
   };
   checkedInAt: string;
+  studentProgress: StudentProgressSummary;
   storageNotice?: string;
 };
 
@@ -147,7 +150,33 @@ async function performCheckIn(params: {
     }
   }
 
+  const [{ data: attendanceRows }, { data: workoutRows }, { data: gymRow }] = await Promise.all([
+    supabase
+      .from("attendance_logs")
+      .select("checked_in_at")
+      .eq("gym_id", context.gymId)
+      .eq("student_id", student.id)
+      .order("checked_in_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("workout_sessions")
+      .select("started_at, status")
+      .eq("gym_id", context.gymId)
+      .eq("student_id", student.id)
+      .order("started_at", { ascending: false })
+      .limit(100),
+    supabase.from("gyms").select("timezone").eq("id", context.gymId).maybeSingle(),
+  ]);
+  const timeZone = gymRow?.timezone ?? "America/Argentina/Buenos_Aires";
+  const studentProgress = summarizeStudentProgress({
+    attendances: (attendanceRows ?? []).map((row) => ({ at: row.checked_in_at })),
+    workouts: (workoutRows ?? []).map((row) => ({ at: row.started_at, status: row.status })),
+    today: todayInTimeZone(timeZone),
+    timeZone,
+  });
+
   revalidatePath("/asistencia");
+  revalidatePath("/mi");
   return {
     id: recordId,
     outcome,
@@ -165,6 +194,7 @@ async function performCheckIn(params: {
       endDate: membership?.end_date ?? null,
     },
     checkedInAt: nowIso,
+    studentProgress,
     storageNotice,
   };
 }

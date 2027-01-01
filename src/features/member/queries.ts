@@ -146,6 +146,12 @@ export type MemberHomeData = {
     volume_kg: number;
     exercise_count: number;
   }[];
+  attendances: {
+    id: string;
+    checked_in_at: string;
+    method: "qr" | "manual";
+    status: "granted" | "warning";
+  }[];
   measurements: {
     id: string;
     measured_at: string;
@@ -220,6 +226,7 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
     { data: allPlanRows },
     { data: paymentRows },
     sessionRes,
+    { data: attendanceRows },
     { data: measurementRows },
     { data: notificationRows },
     { data: pushRows },
@@ -266,6 +273,13 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
       .select(SESSION_SELECT)
       .order("started_at", { ascending: false })
       .limit(25),
+    // RLS limita los registros al alumno autenticado; los ingresos por pase QR
+    // se muestran en «Progreso» junto a las sesiones de entrenamiento.
+    supabase
+      .from("attendance_logs")
+      .select("id, checked_in_at, method, status")
+      .order("checked_in_at", { ascending: false })
+      .limit(100),
     supabase
       .from("body_measurements")
       .select("id, measured_at, weight, height_cm, body_fat_pct, waist_cm, notes")
@@ -433,6 +447,12 @@ export async function getMemberHomeData(): Promise<MemberHomeData> {
         exercise_count: weRows.length,
       };
     }),
+    attendances: (attendanceRows ?? []).map((row) => ({
+      id: row.id,
+      checked_in_at: row.checked_in_at,
+      method: row.method as "qr" | "manual",
+      status: row.status as "granted" | "warning",
+    })),
     measurements: (measurementRows ?? []).map((row) => ({
       id: row.id,
       measured_at: row.measured_at,

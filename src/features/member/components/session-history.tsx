@@ -1,29 +1,34 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronUp, Flame, History, LockKeyhole, TrendingUp, Zap } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp, Flame, History, LockKeyhole, ScanLine, TrendingUp, Zap } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MeasurementForm } from "@/features/member/components/measurement-form";
 import type { MemberHomeData } from "@/features/member/queries";
+import { calculateStreak, dayKeyInTimeZone, shiftCalendarDay } from "@/lib/attendance/progress";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 const HEATMAP_DAYS = 84; // 12 semanas
 
-function toDayKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
+type TimelineItem =
+  | { kind: "workout"; id: string; at: string; session: MemberHomeData["sessions"][number] }
+  | { kind: "attendance"; id: string; at: string; attendance: MemberHomeData["attendances"][number] };
 
 export function SessionHistory({
   sessions,
+  attendances,
   measurements,
   canManageMeasurements,
+  gymTimezone,
 }: {
   sessions: MemberHomeData["sessions"];
+  attendances: MemberHomeData["attendances"];
   measurements: MemberHomeData["measurements"];
   canManageMeasurements: boolean;
+  gymTimezone: string;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const latestWeight = measurements.find((item) => item.weight !== null)?.weight ?? null;
@@ -43,57 +48,86 @@ export function SessionHistory({
   );
   const maxVolume = Math.max(1, ...volumeSeries.map((s) => s.volume_kg));
 
-  // Heatmap real de 12 semanas + racha + Kinetic Score
+  const timeline = useMemo<TimelineItem[]>(
+    () =>
+      [
+        ...sessions.map(
+          (session): TimelineItem => ({
+            kind: "workout",
+            id: session.id,
+            at: session.started_at,
+            session,
+          }),
+        ),
+        ...attendances.map(
+          (attendance): TimelineItem => ({
+            kind: "attendance",
+            id: attendance.id,
+            at: attendance.checked_in_at,
+            attendance,
+          }),
+        ),
+      ].sort((a, b) => b.at.localeCompare(a.at)),
+    [sessions, attendances],
+  );
+
+  // Heatmap real de 12 semanas + racha + Kinetic Score, alimentado por sesiones
+  // completadas y por ingresos registrados con el pase QR.
   const analytics = useMemo(() => {
     const completed = sessions.filter((s) => s.status === "completed");
-    const volumeByDay = new Map<string, number>();
-    for (const s of completed) {
-      const key = s.started_at.slice(0, 10);
-      volumeByDay.set(key, (volumeByDay.get(key) ?? 0) + Math.max(1, s.volume_kg));
+    const today = dayKeyInTimeZone(new Date(), gymTimezone);
+    const byDay = new Map<string, { volume: number; workouts: number; visits: number }>();
+    for (const session of completed) {
+      const key = dayKeyInTimeZone(session.started_at, gymTimezone);
+      const entry = byDay.get(key) ?? { volume: 0, workouts: 0, visits: 0 };
+      entry.volume += Math.max(1, session.volume_kg);
+      entry.workouts += 1;
+      byDay.set(key, entry);
+    }
+    for (const attendance of attendances) {
+      const key = dayKeyInTimeZone(attendance.checked_in_at, gymTimezone);
+      const entry = byDay.get(key) ?? { volume: 0, workouts: 0, visits: 0 };
+      entry.visits += 1;
+      byDay.set(key, entry);
     }
 
-    const today = new Date();
+    const activeDays = new Set(byDay.keys());
+    const maxDayVol = Math.max(1, ...[...byDay.values()].map((d) => d.volume));
     const cells: { key: string; level: 0 | 1 | 2 | 3; label: string }[] = [];
-    const maxDayVol = Math.max(1, ...volumeByDay.values());
     let activeDaysLast30 = 0;
 
     for (let offset = HEATMAP_DAYS - 1; offset >= 0; offset--) {
-      const date = new Date(today.getTime() - offset * 86_400_000);
-      const key = toDayKey(date);
-      const vol = volumeByDay.get(key) ?? 0;
-      if (offset < 30 && vol > 0) activeDaysLast30 += 1;
-      const ratio = vol / maxDayVol;
-      const level: 0 | 1 | 2 | 3 =
-        vol === 0 ? 0 : ratio < 0.35 ? 1 : ratio < 0.7 ? 2 : 3;
-      cells.push({
-        key,
-        level,
-        label: vol > 0 ? `${formatDate(date)}: ${Math.round(vol)} kg` : `${formatDate(date)}: descanso`,
-      });
+      const key = shiftCalendarDay(today, -offset);
+      const info = byDay.get(key);
+      if (offset < 30 && info) activeDaysLast30 += 1;
+      const ratio = (info?.volume ?? 0) / maxDayVol;
+      const level: 0 | 1 | 2 | 3 = !info
+        ? 0
+        : info.workouts === 0
+          ? 1
+          : ratio < 0.35
+            ? 1
+            : ratio < 0.7
+              ? 2
+              : 3;
+      const label = !info
+        ? `${formatDate(key)}: descanso`
+        : `${formatDate(key)}: ${info.workouts} sesión${info.workouts === 1 ? "" : "es"} (${Math.round(info.volume)} kg) · ${info.visits} ingreso${info.visits === 1 ? "" : "s"}`;
+      cells.push({ key, level, label });
     }
 
-    // Racha actual en días consecutivos (tolerando hoy sin entrenar aún)
-    let streak = 0;
-    for (let offset = 0; offset < 60; offset++) {
-      const key = toDayKey(new Date(today.getTime() - offset * 86_400_000));
-      if (volumeByDay.has(key)) {
-        streak += 1;
-      } else if (offset > 0) {
-        break;
-      }
-    }
-
-    // Kinetic Score (0-100): 16 días/mes = 100 pts de constancia
+    // Kinetic Score (0-100): 16 días activos/mes = 100 pts de constancia
     const kineticScore = Math.min(100, Math.round((activeDaysLast30 / 16) * 100));
 
     return {
       cells,
-      streak,
+      streak: calculateStreak(activeDays, today),
       kineticScore,
       totalCompleted: completed.length,
+      totalVisits: attendances.length,
       totalVolume: Math.round(completed.reduce((sum, s) => sum + s.volume_kg, 0)),
     };
-  }, [sessions]);
+  }, [sessions, attendances, gymTimezone]);
 
   return (
     <section className="space-y-4">
@@ -114,7 +148,8 @@ export function SessionHistory({
                 Mapa de constancia (12 semanas)
               </CardTitle>
               <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                {analytics.totalCompleted} sesiones · {analytics.totalVolume.toLocaleString("es-AR")} kg acumulados
+                {analytics.totalCompleted} sesiones · {analytics.totalVisits} ingresos ·{" "}
+                {analytics.totalVolume.toLocaleString("es-AR")} kg acumulados
               </p>
             </div>
             <div className="flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 font-mono text-xs font-bold text-primary">
@@ -256,18 +291,38 @@ export function SessionHistory({
           </CardContent>
         </Card>
 
-        {/* Sesiones */}
+        {/* Sesiones e ingresos */}
         <div className="space-y-2">
-          <h3 className="font-display text-sm font-semibold">Sesiones</h3>
-          {sessions.length === 0 ? (
+          <h3 className="font-display text-sm font-semibold">Sesiones e ingresos</h3>
+          {timeline.length === 0 ? (
             <EmptyState
               icon={History}
               title="Todavía no entrenaste"
-              description="Tu historial y mapa de calor se activan con tu primera sesión."
+              description="Tu historial y mapa de calor se activan con tu primer ingreso o sesión."
               className="py-8"
             />
           ) : (
-            sessions.map((session) => {
+            timeline.map((item) => {
+              if (item.kind === "attendance") {
+                return (
+                  <Card key={`att-${item.id}`}>
+                    <div className="flex items-center justify-between gap-2 p-3.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold">Ingreso al gimnasio</p>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          {formatDateTime(item.attendance.checked_in_at)} ·{" "}
+                          {item.attendance.method === "qr" ? "Pase QR" : "Registro manual"}
+                        </p>
+                      </div>
+                      <Badge variant={item.attendance.status === "granted" ? "default" : "outline"}>
+                        <ScanLine className="mr-1 size-3" />
+                        {item.attendance.status === "granted" ? "Ingreso OK" : "Revisar cuota"}
+                      </Badge>
+                    </div>
+                  </Card>
+                );
+              }
+              const session = item.session;
               const isOpen = expanded === session.id;
               return (
                 <Card key={session.id}>

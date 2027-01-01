@@ -263,8 +263,10 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
         {activeTab === "history" ? (
           <SessionHistory
             sessions={data.sessions}
+            attendances={data.attendances}
             measurements={data.measurements}
             canManageMeasurements={hasActiveMembership}
+            gymTimezone={data.training.gymTimezone}
           />
         ) : null}
 
