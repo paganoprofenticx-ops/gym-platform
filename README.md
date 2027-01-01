@@ -26,7 +26,7 @@ SaaS multi-tenant **Mobile First / PWA** construido con Next.js (App Router), Ty
    ```bash
    cp .env.example .env.local
    ```
-2. Aplicar migraciones (`0001`–`0019`):
+2. Aplicar migraciones (`0001`–`0025`):
    ```bash
    # Local (requiere Docker)
    supabase start
@@ -128,8 +128,15 @@ Pensado para gimnasios chicos con planes personalizados y grupos limitados. Migr
 ## Seguridad, asistencia QR y QA (Etapa 7)
 
 - Pase QR rotativo (`/api/access-pass`, `src/lib/attendance/token.ts`) con firma HMAC y expiración corta, validado en servidor por `/asistencia` antes de escribir `attendance_logs`.
-- `src/lib/security.ts` aporta rate limiting sliding-window, CSP con nonce y defensas contra SSRF/open-redirect; `src/lib/timeout.ts` (`withTimeout`) y `src/lib/errors.ts` (`AppError`) acotan latencias y muestran mensajes claros sin exponer detalles internos.
-- Auditoría de seguridad (`node scripts/audit-security.mjs`), E2E real en Chromium (`node scripts/e2e-stage7.mjs`) y diagnóstico de configuración pendiente (`node scripts/check-readiness.mjs`). Ver [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+- `src/lib/security.ts` es una fachada estable sobre módulos SRP en `src/lib/security/*`: rate limiting sliding-window, extracción segura de IP tras proxy, CSP con nonce y defensas contra SSRF/open-redirect; `src/lib/timeout.ts` (`withTimeout`) y `src/lib/errors/*` (cadena ordenada de `ErrorRule` en `toAppError`) acotan latencias y muestran mensajes claros sin exponer detalles internos.
+- Auditoría de seguridad (`node scripts/audit-security.mjs`), auditoría legal + ISO 9001 (`node scripts/audit-compliance.mjs`), E2E real en Chromium (`node scripts/e2e-stage7.mjs`) y diagnóstico de configuración pendiente (`node scripts/check-readiness.mjs`). Ver [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+
+## Cumplimiento legal e ISO 9001:2015
+
+- Documentos públicos versionados en `/legal` (`terminos`, `privacidad`, `cookies`, `aviso-legal`, `licencias`), `robots.txt` y `sitemap.xml`; la identidad del titular y el correo de privacidad se resuelven desde variables de entorno reales (sin datos inventados). Ver [docs/legal/CONFIGURACION_LEGAL.md](docs/legal/CONFIGURACION_LEGAL.md).
+- Consentimiento expreso versionado (`legal_consents`, migración `0025_legal_compliance.sql`, sin IP) para términos, privacidad y datos sensibles de entrenamiento/salud; revocación y derechos ARCO / portabilidad (`data_subject_requests`, exportación JSON en «Mi perfil → Mis datos y derechos», seguimiento en `/auditoria`), con plazo de respuesta de 10 días hábiles conforme a Ley 25.326/27.699.
+- Registro de actividades de tratamiento [ROPA](docs/legal/REGISTRO_TRATAMIENTOS.md), [plan de respuesta a brechas](docs/legal/PLAN_RESPUESTA_BRECHAS.md) e inventario verificable de [avisos de terceros y licencias](docs/legal/TERCEROS_LICENCIAS.md) (`npm run legal:notices` / `npm run legal:check`).
+- Sistema de Gestión de Calidad documentado en [docs/iso-9001/](docs/iso-9001/00-MANUAL_CALIDAD.md): manual, política y objetivos medibles, matriz de procesos, control documental y de registros, riesgos, auditoría interna, revisión de dirección, CAPA y matriz cláusula a cláusula 4–10. Los controles técnicos son verificables; las actas, capacitaciones y DPAs son registros operativos a completar por el titular antes de una certificación formal.
 
 ## Comandos de verificación
 
@@ -150,10 +157,12 @@ node scripts/smoke-turnos.mjs      # Smoke real de turnos, cupos atómicos y RLS
 $env:SMOKE_SUPER_EMAIL = "..."; $env:SMOKE_SUPER_PASSWORD = "..."
 node scripts/e2e-stage7.mjs        # E2E real en Chromium (desktop admin + móvil alumno)
 node scripts/audit-security.mjs    # Auditoría estática y de cabeceras HTTP
+node scripts/audit-compliance.mjs  # Cumplimiento legal + ISO 9001 (npm run iso:check)
+npm run legal:check                # Verifica avisos de licencias vs package.json
 node scripts/check-readiness.mjs   # Diagnóstico de configuración manual pendiente
 ```
 
-Estado actual: `typecheck`, `lint`, `test` (58 tests), `build` y `db:verify` ejecutados sin errores.
+Estado actual: `typecheck`, `lint`, `test` (89 tests), `build` y `db:verify` ejecutados sin errores.
 Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (creación de tenant, trigger de identidad, RLS positiva/negativa por rol, cambio de rol/estado, protección del último admin, borrador/publicación/versionado de rutinas, archivado, notificaciones, auditoría y limpieza en cascada), **9/9** en `smoke-super-admin.mjs`, **10/10** en `smoke-gym-owner.mjs`, **15/15** en `smoke-stage4.mjs`, **27/27** en `smoke-stage5.mjs`, **23/23** en `smoke-stage6.mjs`, **19/19** en `smoke-turnos.mjs`, **15/15** en `e2e-stage7.mjs` y **15/15** en `audit-security.mjs`.
 `npm run db:verify` también intenta generar `src/types/supabase.generated.ts` (requiere Docker/Podman); mientras tanto se usa `src/types/database.ts`.
 
@@ -164,9 +173,9 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - `src/components`: `ui` (shadcn/ui) y `shared` (componentes reutilizables)
 - `src/lib`: Supabase, autenticación/permisos, validación Zod, errores, auditoría
 - `src/types/database.ts`: tipos del esquema
-- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0019`)
-- `scripts`: verificación de BD, aplicación de migraciones, bootstrap, smokes, E2E y auditoría
-- `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas, plan de Etapa 3 y checklist de lanzamiento
+- `supabase/migrations`: migraciones SQL versionadas (`0001`–`0025`)
+- `scripts`: verificación de BD, aplicación de migraciones, bootstrap, smokes, E2E y auditorías
+- `docs`: decisiones técnicas, modelo de datos, permisos, integraciones externas, documentación legal, SGC ISO 9001 y checklist de lanzamiento
 
 ## Documentación
 
@@ -177,6 +186,8 @@ Smoke tests reales contra Supabase remoto: **27/27** en `smoke-stage3.mjs` (crea
 - [Integraciones externas](docs/external-integrations.md)
 - [Plan Etapa 3](docs/PLAN_ETAPA_3.md)
 - [Checklist de lanzamiento](docs/LAUNCH_CHECKLIST.md)
+- [Manual de Calidad ISO 9001:2015](docs/iso-9001/00-MANUAL_CALIDAD.md)
+- [Configuración legal obligatoria](docs/legal/CONFIGURACION_LEGAL.md)
 
 ## Seguridad
 

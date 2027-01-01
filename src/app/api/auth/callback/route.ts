@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getTrustedAppOrigin } from "@/lib/security";
+import { checkRateLimit, getClientIpFromHeaders, getTrustedAppOrigin } from "@/lib/security";
 import {
   completeAuthSignIn,
   hasExplicitAuthError,
@@ -20,9 +20,24 @@ export async function GET(request: Request) {
   // del layout de auth se encarga del flujo `#access_token` si correspondiera.
   const explicitError = hasExplicitAuthError(searchParams);
 
+  if (code || tokenHash) {
+    const rate = checkRateLimit({
+      key: `auth:callback:${getClientIpFromHeaders(request.headers)}`,
+      limit: 30,
+      windowMs: 60_000,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Demasiados intentos" },
+        { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(rate.retryAfterSeconds) } },
+      );
+    }
+  }
+
   const fail = (reason: "auth" | "not_invited") =>
     NextResponse.redirect(
       `${trustedOrigin}/login?error=${reason}${explicitError ? "&reason=expired" : ""}`,
+      { headers: { "Cache-Control": "no-store" } },
     );
 
   if (code || tokenHash) {
@@ -51,7 +66,11 @@ export async function GET(request: Request) {
 
     if (verifiedUserId) {
       const result = await completeAuthSignIn({ type, next, via, userId: verifiedUserId });
-      if (result.ok) return NextResponse.redirect(`${trustedOrigin}${result.target}`);
+      if (result.ok) {
+        return NextResponse.redirect(`${trustedOrigin}${result.target}`, {
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
       return fail(result.reason);
     }
   }

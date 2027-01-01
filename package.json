@@ -15,7 +15,11 @@
     "db:types": "supabase gen types typescript --local > src/types/supabase.generated.ts",
     "db:verify": "powershell -ExecutionPolicy Bypass -File scripts/verify-db.ps1",
     "icons:generate": "node scripts/generate-icons.mjs",
-    "vapid:generate": "node scripts/generate-vapid.mjs"
+    "vapid:generate": "node scripts/generate-vapid.mjs",
+    "legal:notices": "node scripts/generate-legal-notices.mjs",
+    "legal:check": "node scripts/generate-legal-notices.mjs --check",
+    "iso:check": "node scripts/audit-compliance.mjs",
+    "compliance:check": "node scripts/audit-compliance.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

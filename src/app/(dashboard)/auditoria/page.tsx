@@ -63,6 +63,16 @@ export default async function AuditPage({
     (profiles ?? []).map((p) => [p.id, p.full_name?.trim() || p.email || p.id.slice(0, 8)]),
   );
 
+  // Solicitudes de derechos (migración 0025). Se ignora 42P01 para no romper
+  // despliegues donde la migración todavía no se aplicó.
+  const { data: rightsRequests, error: rightsError } = await supabase
+    .from("data_subject_requests")
+    .select("id, request_type, status, created_at, user_id, details")
+    .eq("gym_id", context.gymId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  const visibleRightsRequests = rightsError?.code === "42P01" ? [] : (rightsRequests ?? []);
+
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const href = (target: number) => {
@@ -159,6 +169,34 @@ export default async function AuditPage({
           description="No hay eventos que coincidan con los filtros."
         />
       )}
+
+      {visibleRightsRequests.length > 0 ? (
+        <section className="space-y-2 rounded-xl border border-border bg-card p-4">
+          <div>
+            <h2 className="font-display text-base font-semibold">Solicitudes de derechos de datos</h2>
+            <p className="text-xs text-muted-foreground">
+              Registro de ejercicio de derechos ARCO / portabilidad (responder en hasta 10 días hábiles).
+            </p>
+          </div>
+          <div className="divide-y divide-border">
+            {visibleRightsRequests.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{item.request_type}</Badge>
+                  <Badge>{item.status}</Badge>
+                  <span className="text-muted-foreground">
+                    {actorNames.get(item.user_id) ?? item.user_id.slice(0, 8)}
+                  </span>
+                  {item.details ? (
+                    <span className="text-muted-foreground">· {item.details.slice(0, 120)}</span>
+                  ) : null}
+                </div>
+                <span className="font-mono text-muted-foreground">{formatDateTime(item.created_at)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {totalPages > 1 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">

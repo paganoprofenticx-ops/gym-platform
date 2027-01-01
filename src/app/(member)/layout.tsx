@@ -4,6 +4,8 @@ import { UserRound } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
 import { SignOutButton } from "@/components/shared/sign-out-button";
 import { InstallAppButton } from "@/components/shared/install-app-button";
+import { LegalFooter } from "@/components/legal/legal-footer";
+import { LegalConsentBanner } from "@/features/legal/components/legal-consent-banner";
 import { getMemberIdentity } from "@/features/member/identity";
 import { requireRole } from "@/lib/auth/guards";
 
@@ -33,7 +35,9 @@ export default async function MemberLayout({ children }: { children: ReactNode }
           <SignOutButton compact />
         </div>
       </header>
+      <LegalConsentBanner />
       <main className="flex-1 px-4 py-5 pb-28">{children}</main>
+      <LegalFooter compact />
     </div>
   );
 }

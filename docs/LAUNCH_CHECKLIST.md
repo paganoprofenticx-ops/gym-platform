@@ -8,7 +8,7 @@ Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Ch
 |---|---|
 | `npm run typecheck` | OK (TS strict) |
 | `npm run lint` | OK (0 errores, 0 warnings) |
-| `npm test` | 58/58 tests (13 archivos) |
+| `npm test` | 89/89 tests (20 archivos) |
 | `npm run build` | OK (27 rutas, proxy activo) |
 | `npm run db:verify` | OK (esquema, RLS, funciones, buckets, grants) |
 | `node scripts/smoke-stage3.mjs` | 27/27 |
@@ -20,7 +20,9 @@ Estado verificado contra el proyecto Supabase remoto `tfgrwfxxhtrnpozknszw` y Ch
 | `node scripts/smoke-turnos.mjs` | 19/19 |
 | `node scripts/e2e-stage7.mjs` | 19/19 (Chromium headless, desktop + móvil; barra inferior de `/mi`, magic link y callback `token_hash`) |
 | `node scripts/smoke-profile.mjs` | 19/19 (perfil self-service, saludo nominal, textos y RLS) |
-| `node scripts/audit-security.mjs` | 17/17 |
+| `node scripts/audit-security.mjs` | 15/15 |
+| `npm run legal:check` | avisos de licencias al día |
+| `node scripts/audit-compliance.mjs` | legal + ISO 9001 (activo solo si hay servidor para la auditoría en vivo) |
 | `node scripts/check-readiness.mjs` | diagnóstico sin secretos |
 
 Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al finalizar (`gyms=1`, `alumnos=0`, `sesiones=0`, `bookings=0`, `push=0`, `media=0`, y el conteo de `training_slots`/`trainers`/`profiles` vuelve a su valor base, preservando los horarios y fichas creados manualmente).
@@ -69,9 +71,19 @@ Todos los scripts de humo y E2E crean datos efímeros y limpian la BD remota al 
    - Comunicar a los alumnos que pueden ver horarios, cupos disponibles y reservar/cancelar desde la pestaña **Turnos** de `/mi`.
    - El personal gestiona reservas, asistencia y altas manuales desde **Agenda del día** en `/turnos`.
 
+8. **Cumplimiento legal obligatorio (antes de exponer la app)**
+   - Aplicar `supabase/migrations/0025_legal_compliance.sql` (`legal_consents` y `data_subject_requests` con RLS).
+   - Configurar `NEXT_PUBLIC_LEGAL_ENTITY_NAME`, `NEXT_PUBLIC_LEGAL_ENTITY_DETAILS` y `NEXT_PUBLIC_LEGAL_CONTACT_EMAIL` con datos reales y un correo de privacidad monitorizado (ver [docs/legal/CONFIGURACION_LEGAL.md](docs/legal/CONFIGURACION_LEGAL.md)).
+   - Revisar y aprobar los textos de `/legal/terminos`, `/legal/privacidad`, `/legal/cookies` y `/legal/aviso-legal` con el asesor legal del gimnasio; si cambian finalidades o datos sensibles, incrementar `LEGAL_VERSION` en `src/lib/legal/content.ts`.
+   - Aceptar y archivar los DPAs de Supabase, Vercel, Mercado Pago (si aplica) y SMTP; completar [ROPA](docs/legal/REGISTRO_TRATAMIENTOS.md) y [Plan de respuesta a brechas](docs/legal/PLAN_RESPUESTA_BRECHAS.md).
+   - Establecer el procedimiento interno para responder `data_subject_requests` en ≤ 10 días hábiles (AAIP) y ejecutar `node scripts/audit-compliance.mjs` sin hallazgos.
+
+9. **Registros operativos ISO 9001:2015 (para certificación formal)**
+   - Completar y archivar actas de [revisión de dirección](docs/iso-9001/06-REVISION_DIRECCION.md), [auditorías internas](docs/iso-9001/05-AUDITORIA_INTERNA.md), capacitaciones y [acciones correctivas](docs/iso-9001/07-ACCIONES_CORRECTIVAS.md) con fechas y firmas reales; la matriz [cláusula 4–10](docs/iso-9001/08-MATRIZ_CUMPLIMIENTO_ISO9001.md) distingue los controles técnicos implementados de estos registros pendientes.
+
 ## Notas técnicas de la Etapa 7
 
 - El E2E encontró y permitió corregir dos defectos reales: validación de selects vacíos en el formulario de turnos y superposición de la barra de navegación inferior móvil sobre el botón de reserva (`pb-28` en `/mi`).
 - Se sincronizó `PAGE_CACHE_NAME` (`kinetic-pages-v8`) con `VERSION` en `public/sw.js` para que el logout borre efectivamente el HTML privado cacheado.
 - Next.js 16 reemplaza `Vary` en respuestas RSC dinámicas; la protección efectiva contra caché compartida es `Cache-Control: private, no-store` más `X-Kinetic-Private: 1`, aplicados por `src/proxy.ts` y verificados por E2E.
-- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0020_profile_self_service.sql` (solo agrega política RLS y actualiza la función trigger, sin cambios de columnas).
+- `npm run db:types` requiere Docker/Podman (`pg-meta`); se mantiene `src/types/database.ts` sincronizado manualmente hasta la migración `0025_legal_compliance.sql` (agrega `legal_consents`, `data_subject_requests` y sus políticas RLS; `0020`–`0024` no modificaron columnas de tablas existentes salvo las documentadas en cada migración).

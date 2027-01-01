@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ShieldCheck, WifiOff, Zap } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
+import { LegalFooter } from "@/components/legal/legal-footer";
 import { AuthHashHandler } from "@/features/auth/components/auth-hash-handler";
 
 const PILLARS = [
@@ -97,6 +98,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           </p>
         </section>
       </div>
+      <LegalFooter compact />
     </div>
   );
 }

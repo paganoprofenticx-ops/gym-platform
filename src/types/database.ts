@@ -391,6 +391,38 @@ type TrainingBookingRow = Timestamps & {
   notes: string | null;
 };
 
+export type LegalConsentRow = {
+  id: string;
+  gym_id: string;
+  user_id: string;
+  document_slug: string;
+  document_version: string;
+  accepted_at: string;
+  user_agent: string | null;
+};
+
+export type DataSubjectRequestType =
+  | "access"
+  | "rectification"
+  | "deletion"
+  | "portability"
+  | "objection"
+  | "consent_revocation";
+
+export type DataSubjectRequestStatus = "pending" | "in_progress" | "completed" | "rejected";
+
+export type DataSubjectRequestRow = {
+  id: string;
+  gym_id: string;
+  user_id: string;
+  request_type: DataSubjectRequestType;
+  details: string;
+  status: DataSubjectRequestStatus;
+  created_at: string;
+  resolved_at: string | null;
+  resolution_note: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -420,6 +452,8 @@ export type Database = {
       attendance_logs: TableDef<AttendanceLogRow>;
       training_slots: TableDef<TrainingSlotRow>;
       training_bookings: TableDef<TrainingBookingRow>;
+      legal_consents: TableDef<LegalConsentRow>;
+      data_subject_requests: TableDef<DataSubjectRequestRow>;
     };
     Views: Record<string, never>;
     Functions: {

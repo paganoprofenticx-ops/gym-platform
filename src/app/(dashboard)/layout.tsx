@@ -7,6 +7,8 @@ import { DashboardNav } from "@/features/dashboard/components/nav";
 import { DashboardMobileNav } from "@/features/dashboard/components/mobile-nav";
 import { getDashboardIdentity } from "@/features/dashboard/queries";
 import { Badge } from "@/components/ui/badge";
+import { LegalFooter } from "@/components/legal/legal-footer";
+import { LegalConsentBanner } from "@/features/legal/components/legal-consent-banner";
 import { requireRole } from "@/lib/auth/guards";
 import { roleLabel } from "@/lib/auth/permissions";
 
@@ -86,9 +88,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             </div>
           </div>
         </header>
+        <div className="mx-auto w-full max-w-7xl">
+          <LegalConsentBanner />
+        </div>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 animate-kinetic-rise">
           {children}
         </main>
+        <LegalFooter compact />
       </div>
     </div>
   );

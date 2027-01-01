@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { getAuthContext } from "@/lib/auth/guards";
+import { AppError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { createAccessPassToken } from "@/lib/attendance/token";
 import { checkRateLimit } from "@/lib/security";
+import { withTimeout } from "@/lib/timeout";
 import { todayInTimeZone } from "@/lib/training/schedule";
 
 export const dynamic = "force-dynamic";
@@ -34,12 +36,14 @@ export async function GET() {
 
   try {
     const supabase = await createClient();
-    const { data: student } = await supabase
-      .from("students")
-      .select("id, first_name, last_name, dni, status, gyms(name, timezone)")
-      .eq("gym_id", context.gymId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
+    const { data: student } = await withTimeout(
+      supabase
+        .from("students")
+        .select("id, first_name, last_name, dni, status, gyms(name, timezone)")
+        .eq("gym_id", context.gymId)
+        .eq("user_id", context.userId)
+        .maybeSingle(),
+    );
 
     if (!student) {
       return NextResponse.json(
@@ -49,16 +53,18 @@ export async function GET() {
     }
 
     const gym = (student.gyms as unknown as { name: string; timezone: string | null } | null) ?? null;
-    const { data: membership } = await supabase
-      .from("memberships")
-      .select("end_date, status")
-      .eq("gym_id", context.gymId)
-      .eq("student_id", student.id)
-      .eq("status", "active")
-      .gte("end_date", todayInTimeZone(gym?.timezone ?? undefined))
-      .order("end_date", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const { data: membership } = await withTimeout(
+      supabase
+        .from("memberships")
+        .select("end_date, status")
+        .eq("gym_id", context.gymId)
+        .eq("student_id", student.id)
+        .eq("status", "active")
+        .gte("end_date", todayInTimeZone(gym?.timezone ?? undefined))
+        .order("end_date", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    );
 
     if (!membership) {
       return NextResponse.json(
@@ -109,9 +115,10 @@ export async function GET() {
     );
   } catch (error) {
     console.error("[access-pass]", error instanceof Error ? error.message : error);
+    const status = error instanceof AppError && error.code === "TIMEOUT" ? 504 : 500;
     return NextResponse.json(
       { ok: false, error: "No se pudo generar el pase QR en este momento." },
-      { status: 500 },
+      { status },
     );
   }
 }

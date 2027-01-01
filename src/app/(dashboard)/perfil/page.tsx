@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { ProfileForm } from "@/features/profile/components/profile-form";
+import { DataRightsPanel } from "@/features/legal/components/data-rights-panel";
+import { getLegalEntity } from "@/lib/legal/content";
 import { getMyProfile } from "@/features/profile/queries";
 
 export const metadata = { title: "Mi perfil" };
@@ -18,6 +20,7 @@ export default async function ProfilePage() {
         <p className="text-sm text-muted-foreground">Gestioná tus datos personales.</p>
       </div>
       <ProfileForm profile={profile} />
+      <DataRightsPanel contactEmail={getLegalEntity().contactEmail} />
     </div>
   );
 }

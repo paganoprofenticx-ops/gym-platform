@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
 import { completeAuthSignIn, parseOtpType } from "@/lib/auth/callback";
+
+const MAX_BODY_BYTES = 8192;
 
 const hashCallbackSchema = z.object({
   access_token: z.string().min(1),
@@ -9,6 +12,14 @@ const hashCallbackSchema = z.object({
   type: z.string().nullish(),
   next: z.string().nullish(),
 });
+
+/** Toda respuesta de autenticación debe impedir cacheo por navegador o CDN. */
+function authJson(body: unknown, status: number, extraHeaders?: Record<string, string>) {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store", ...extraHeaders },
+  });
+}
 
 /**
  * Completa el acceso cuando el correo usó la plantilla por defecto de Supabase
@@ -18,16 +29,39 @@ const hashCallbackSchema = z.object({
  * en el servidor con las mismas reglas de membresía y auditoría.
  */
 export async function POST(request: Request) {
-  const parsed = hashCallbackSchema.safeParse(await request.json().catch(() => null));
+  const rate = checkRateLimit({
+    key: `auth:hash-callback:${getClientIpFromHeaders(request.headers)}`,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rate.allowed) {
+    return authJson(
+      { error: "Demasiados intentos" },
+      429,
+      { "Retry-After": String(rate.retryAfterSeconds) },
+    );
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > MAX_BODY_BYTES) {
+    return authJson({ error: "Payload demasiado grande" }, 413);
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(rawBody) as unknown;
+  } catch {
+    return authJson({ error: "Payload inválido" }, 400);
+  }
+  const parsed = hashCallbackSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Tokens inválidos" }, { status: 400 });
+    return authJson({ error: "Tokens inválidos" }, 400);
   }
 
   const { access_token, refresh_token, type: rawType, next } = parsed.data;
   const supabase = await createClient();
   const { error } = await supabase.auth.setSession({ access_token, refresh_token });
   if (error) {
-    return NextResponse.json({ error: "El enlace de acceso es inválido o expiró" }, { status: 401 });
+    return authJson({ error: "El enlace de acceso es inválido o expiró" }, 401);
   }
 
   const type = parseOtpType(rawType);
@@ -38,7 +72,7 @@ export async function POST(request: Request) {
   });
 
   if (!result.ok) {
-    return NextResponse.json({ error: "not_invited" }, { status: 403 });
+    return authJson({ error: "not_invited" }, 403);
   }
-  return NextResponse.json({ redirectTo: result.target });
+  return authJson({ redirectTo: result.target }, 200);
 }

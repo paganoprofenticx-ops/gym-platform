@@ -7,6 +7,9 @@ const PUBLIC_PATHS = [
   "/login",
   "/forgot-password",
   "/reset-password",
+  "/legal",
+  "/robots.txt",
+  "/sitemap.xml",
   "/api/auth/callback",
   "/api/auth/hash-callback",
   "/auth/callback",
@@ -16,6 +19,9 @@ const PUBLIC_PATHS = [
   "/sw.js",
 ];
 
+/** Documentación legal y metadata pública: no dependen de sesión ni varían por cookie. */
+const PUBLIC_STATIC_PATHS = ["/legal", "/robots.txt", "/sitemap.xml"];
+
 /** Rutas que validan la sesión por su cuenta o peticiones de prefetch RSC. */
 export function shouldSkipSessionCheck(
   pathname: string,
@@ -23,6 +29,7 @@ export function shouldSkipSessionCheck(
 ): boolean {
   return (
     pathname.startsWith("/api/") ||
+    PUBLIC_STATIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`)) ||
     headers.get("next-router-prefetch") === "1" ||
     headers.get("purpose") === "prefetch"
   );
@@ -155,6 +162,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|offline.html|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest|html)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|offline.html|sw.js|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest|html)$).*)",
   ],
 };

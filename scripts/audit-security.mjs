@@ -1,6 +1,6 @@
 // Auditoría de seguridad estática y de cabeceras HTTP (Etapa 7).
 // No modifica datos. Uso: node scripts/audit-security.mjs
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
@@ -75,7 +75,15 @@ check("Funciones SECURITY DEFINER con search_path bloqueado",
   `definer=${definerCount} declaraciones search_path=''=${definiteSearchPath}`);
 
 // 5. Rate limiting, timeout, manejo de errores y guardias de permisos
-const securityLib = readFileSync("src/lib/security.ts", "utf8");
+const securityDir = "src/lib/security";
+const securityLib =
+  readFileSync("src/lib/security.ts", "utf8") +
+  (existsSync(securityDir)
+    ? readdirSync(securityDir)
+        .filter((f) => f.endsWith(".ts"))
+        .map((f) => readFileSync(join(securityDir, f), "utf8"))
+        .join("\n")
+    : "");
 check("Rate limiting implementado y aplicado en rutas sensibles",
   securityLib.includes("export function checkRateLimit") &&
     source.filter(({ text }) => text.includes("checkRateLimit")).length >= 3,
