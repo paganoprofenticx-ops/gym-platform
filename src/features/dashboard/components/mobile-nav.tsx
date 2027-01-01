@@ -12,12 +12,33 @@ import { cn } from "@/lib/utils";
 import { roleLabel } from "@/lib/auth/permissions";
 import type { MemberRole } from "@/types/database";
 
+// Accesos rápidos de la barra inferior móvil: las 4 acciones más usadas en el
+// gimnasio, con "Más" para el resto del menú completo.
 const QUICK_PATHS: Record<MemberRole, string[]> = {
-  super_admin: ["/panel", "/turnos", "/alumnos", "/membresias"],
-  admin: ["/panel", "/turnos", "/alumnos", "/membresias"],
-  trainer: ["/panel", "/turnos", "/alumnos", "/rutinas"],
+  super_admin: ["/asistencia", "/alumnos", "/membresias", "/gimnasios"],
+  admin: ["/asistencia", "/rutinas", "/ejercicios", "/membresias"],
+  trainer: ["/asistencia", "/rutinas", "/ejercicios", "/turnos"],
   student: ["/panel"],
 };
+
+// Etiquetas cortas para que ningún acceso se trunque en 5 ranuras estrechas.
+const QUICK_LABELS: Record<string, string> = {
+  "/asistencia": "Asistencia",
+  "/gimnasios": "Sedes",
+};
+
+export function getQuickNavItems(role: MemberRole) {
+  const allowed = getDashboardNavItems(role);
+  return QUICK_PATHS[role]
+    .map((href) => allowed.find((item) => item.href === href))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .map((item) => ({
+      href: item.href,
+      label: QUICK_LABELS[item.href] ?? item.label,
+      fullLabel: item.label,
+      icon: item.icon,
+    }));
+}
 
 export function DashboardMobileNav({
   role,
@@ -39,10 +60,7 @@ export function DashboardMobileNav({
   const open = openAtPath === pathname;
   const openMenu = () => setOpenAtPath(pathname);
   const close = () => setOpenAtPath(null);
-  const allItems = getDashboardNavItems(role);
-  const quickItems = QUICK_PATHS[role]
-    .map((href) => allItems.find((item) => item.href === href))
-    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const quickItems = getQuickNavItems(role);
 
   useEffect(() => {
     if (!open) return;
@@ -143,6 +161,7 @@ export function DashboardMobileNav({
                 key={item.href}
                 href={item.href}
                 prefetch={false}
+                aria-label={item.fullLabel}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex flex-col items-center justify-center gap-0.5 rounded-xl py-2 text-[10px] font-semibold transition-all duration-150 active:scale-95",
