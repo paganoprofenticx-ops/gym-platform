@@ -7,6 +7,7 @@ import { MediaPreview } from "@/features/exercises/components/media-preview";
 import {
   createExerciseMediaUploadUrlAction,
 } from "@/features/exercises/actions";
+import { getStorageClient } from "@/lib/storage/client";
 import {
   EXERCISE_MEDIA_MAX_BYTES,
   EXERCISE_MEDIA_MIME_TYPES,
@@ -42,7 +43,7 @@ export function ExerciseMediaUpload({
     setUploading(true);
     try {
       // La URL firmada se genera en el servidor con la sesión y los permisos del rol;
-      // @supabase/storage-js pesa ~116 KB y se carga solo al subir un archivo.
+      // el archivo se envía directo a Storage sin depender de cookies del navegador.
       const signed = await createExerciseMediaUploadUrlAction({
         mimeType: file.type,
         sizeBytes: file.size,
@@ -52,8 +53,7 @@ export function ExerciseMediaUpload({
         return;
       }
 
-      const { StorageClient } = await import("@supabase/storage-js");
-      const storage = new StorageClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+      const storage = await getStorageClient();
       const { error } = await storage
         .from("exercise-media")
         .uploadToSignedUrl(signed.data.path, signed.data.token, file, {
