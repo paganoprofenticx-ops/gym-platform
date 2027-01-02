@@ -30,7 +30,7 @@ export function ExerciseMediaUpload({
     if (!file) return;
     const extension = EXERCISE_MEDIA_MIME_TYPES[file.type as ExerciseMediaMime];
     if (!extension) {
-      toast.error("Formato no admitido. Usá JPG, PNG, WebP, MP4 o WebM.", {
+      toast.error("Formato no admitido. Usá JPG, PNG, GIF, WebP, MP4 o WebM.", {
         description: file.type ? `Tipo detectado: ${file.type}` : "El navegador no informó el tipo del archivo.",
       });
       return;
@@ -90,7 +90,7 @@ export function ExerciseMediaUpload({
           <input
             type="file"
             className="sr-only"
-            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
             disabled={uploading}
             onChange={(event) => {
               void handleFile(event.target.files?.[0]);
@@ -98,7 +98,7 @@ export function ExerciseMediaUpload({
             }}
           />
         </label>
-        <span className="text-xs text-muted-foreground">JPG, PNG, WebP, MP4 o WebM</span>
+        <span className="text-xs text-muted-foreground">JPG, PNG, GIF, WebP, MP4 o WebM</span>
       </div>
       {mediaPath && mediaType ? (
         <MediaPreview

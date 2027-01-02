@@ -31,6 +31,7 @@ import {
 } from "@/features/routines/actions";
 import { isAdminRole } from "@/lib/auth/permissions";
 import { routineSchema } from "@/lib/validation/gym";
+import { FOCUS_OPTIONS } from "@/lib/catalog/exercise-catalog";
 import type { ExecutionType, MemberRole, RoutineSplitType, RoutineStatus } from "@/types/database";
 
 export type EditorExercise = {
@@ -453,7 +454,7 @@ export function RoutineEditor({
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Fecha de inicio" htmlFor="start_date" error={errors["start_date"]}>
+            <FormField label="Fecha de inicio" htmlFor="start_date" error={errors["start_date"]} hint="Se completa con la fecha actual. Podés cambiarla.">
               <Input
                 id="start_date"
                 type="date"
@@ -462,7 +463,7 @@ export function RoutineEditor({
                 onChange={(e) => setState((p) => ({ ...p, start_date: e.target.value }))}
               />
             </FormField>
-            <FormField label="Fecha de fin" htmlFor="end_date" error={errors["end_date"]}>
+            <FormField label="Fecha de fin (opcional)" htmlFor="end_date" error={errors["end_date"]}>
               <Input
                 id="end_date"
                 type="date"
@@ -584,9 +585,10 @@ export function RoutineEditor({
                   <FormField label="Foco muscular" htmlFor="day_focus">
                     <Input
                       id="day_focus"
+                      list="focus-options"
                       value={activeDay.muscle_focus}
                       disabled={readOnly}
-                      placeholder="Pecho y tríceps"
+                      placeholder="Ej: Pecho y tríceps"
                       onChange={(e) => updateDay(activeDay.key, { muscle_focus: e.target.value })}
                     />
                   </FormField>
@@ -781,6 +783,11 @@ export function RoutineEditor({
         confirmLabel="Eliminar"
         action={() => deleteRoutineAction(routineId!)}
       />
+      <datalist id="focus-options">
+        {FOCUS_OPTIONS.map((focus) => (
+          <option key={focus} value={focus} />
+        ))}
+      </datalist>
     </div>
   );
 }

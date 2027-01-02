@@ -9,7 +9,10 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExerciseForm, type ExerciseFormValues } from "@/features/exercises/components/exercise-form";
 import { CategoryForm } from "@/features/exercises/components/category-form";
-import { deleteCategoryAction, deleteExerciseAction } from "@/features/exercises/actions";
+import { deleteCategoryAction, deleteExerciseAction, seedExerciseCatalogAction } from "@/features/exercises/actions";
+import { toast } from "sonner";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import type { Tables } from "@/types/database";
 
 type Exercise = Tables<"exercises">;
@@ -43,7 +46,9 @@ export function ExercisesManager({
   categories: Category[];
   canWrite: boolean;
 }) {
+  const router = useRouter();
   const [tab, setTab] = useState<"exercises" | "categories">("exercises");
+  const [seeding, setSeeding] = useState(false);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [exerciseOpen, setExerciseOpen] = useState(false);
@@ -84,20 +89,44 @@ export function ExercisesManager({
           <p className="text-sm text-muted-foreground">Catálogo disponible para armar rutinas.</p>
         </div>
         {canWrite ? (
-          <Button
-            onClick={() => {
-              if (tab === "exercises") {
-                setEditingExercise(undefined);
-                setExerciseOpen(true);
-              } else {
-                setEditingCategory(undefined);
-                setCategoryOpen(true);
-              }
-            }}
-          >
-            <Plus />
-            {tab === "exercises" ? "Nuevo ejercicio" : "Nueva categoría"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {tab === "exercises" ? (
+              <Button
+                variant="outline"
+                disabled={seeding}
+                onClick={async () => {
+                  setSeeding(true);
+                  const result = await seedExerciseCatalogAction();
+                  setSeeding(false);
+                  if (!result.ok) {
+                    toast.error(result.error.message);
+                    return;
+                  }
+                  const { categories: cats, exercises: exs } = result.data;
+                  if (cats === 0 && exs === 0) toast.info("El catálogo base ya estaba cargado");
+                  else toast.success(`Catálogo cargado: ${cats} categorías y ${exs} ejercicios`);
+                  router.refresh();
+                }}
+              >
+                {seeding ? <Loader2 className="animate-spin" /> : <Dumbbell />}
+                Cargar catálogo base
+              </Button>
+            ) : null}
+            <Button
+              onClick={() => {
+                if (tab === "exercises") {
+                  setEditingExercise(undefined);
+                  setExerciseOpen(true);
+                } else {
+                  setEditingCategory(undefined);
+                  setCategoryOpen(true);
+                }
+              }}
+            >
+              <Plus />
+              {tab === "exercises" ? "Nuevo ejercicio" : "Nueva categoría"}
+            </Button>
+          </div>
         ) : null}
       </div>
 
@@ -235,7 +264,7 @@ export function ExercisesManager({
                   {category.gym_id ? "Categoría del gimnasio" : "Categoría base"}
                 </p>
               </div>
-              {canWrite && category.gym_id ? (
+              {canWrite ? (
                 <div className="flex gap-1">
                   <Button
                     variant="ghost"
@@ -248,15 +277,17 @@ export function ExercisesManager({
                   >
                     <Pencil />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Eliminar categoría ${category.name}`}
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => setDeleteCategory(category)}
-                  >
-                    <Trash2 />
-                  </Button>
+                  {category.gym_id ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Eliminar categoría ${category.name}`}
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => setDeleteCategory(category)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -265,14 +296,22 @@ export function ExercisesManager({
       )}
 
       <ExerciseForm
+        key={exerciseOpen ? (editingExercise?.id ?? "new-exercise") : "exercise-closed"}
         open={exerciseOpen}
-        onOpenChange={setExerciseOpen}
+        onOpenChange={(open) => {
+          setExerciseOpen(open);
+          if (!open) setEditingExercise(undefined);
+        }}
         exercise={editingExercise}
         categories={categoryOptions}
       />
       <CategoryForm
+        key={categoryOpen ? (editingCategory?.id ?? "new-category") : "category-closed"}
         open={categoryOpen}
-        onOpenChange={setCategoryOpen}
+        onOpenChange={(open) => {
+          setCategoryOpen(open);
+          if (!open) setEditingCategory(undefined);
+        }}
         category={editingCategory}
       />
       <ConfirmDialog

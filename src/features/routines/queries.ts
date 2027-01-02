@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { todayInTimeZone } from "@/lib/training/schedule";
 import type { EditorDay, EditorExercise, EditorState } from "@/features/routines/components/routine-editor";
 
 export type RoutineListItem = {
@@ -146,7 +147,7 @@ export async function getEditorData(routineId?: string) {
         name: "",
         goal: "",
         split_type: "by_days",
-        start_date: "",
+        start_date: todayInTimeZone(),
         end_date: "",
         is_template: false,
         notes: "",

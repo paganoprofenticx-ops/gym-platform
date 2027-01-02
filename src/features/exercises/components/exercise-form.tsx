@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +21,7 @@ import { FormField } from "@/components/shared/form-field";
 import { ExerciseMediaUpload } from "@/features/exercises/components/exercise-media-upload";
 import { saveExerciseAction } from "@/features/exercises/actions";
 import { exerciseFormSchema } from "@/lib/validation/gym";
+import { EQUIPMENT_OPTIONS, MUSCLE_GROUPS } from "@/lib/catalog/exercise-catalog";
 import type { DifficultyLevel, ExerciseType, MediaType } from "@/types/database";
 
 export type ExerciseFormValues = {
@@ -56,6 +57,22 @@ const DEFAULT_VALUES: ExerciseFormValues = {
   is_active: true,
 };
 
+function parseCsv(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function toggleCsvValue(current: string, value: string): string {
+  const items = parseCsv(current);
+  const exists = items.some((item) => item.toLowerCase() === value.toLowerCase());
+  const next = exists
+    ? items.filter((item) => item.toLowerCase() !== value.toLowerCase())
+    : [...items, value];
+  return next.join(", ");
+}
+
 export function ExerciseForm({
   open,
   onOpenChange,
@@ -69,6 +86,7 @@ export function ExerciseForm({
 }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const defaults = exercise ?? DEFAULT_VALUES;
   const {
     control,
     register,
@@ -78,7 +96,7 @@ export function ExerciseForm({
     formState: { errors, isSubmitting },
   } = useForm<ExerciseFormValues>({
     resolver: zodResolver(exerciseFormSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: defaults,
   });
 
   const categoryId = useWatch({ control, name: "category_id" });
@@ -87,10 +105,12 @@ export function ExerciseForm({
   const mediaPath = useWatch({ control, name: "media_path" });
   const mediaType = useWatch({ control, name: "media_type" });
   const isActive = useWatch({ control, name: "is_active" });
+  const equipmentText = useWatch({ control, name: "equipment_text" }) ?? "";
+  const secondaryText = useWatch({ control, name: "secondary_muscles_text" }) ?? "";
 
   useEffect(() => {
     if (open) reset(exercise ?? DEFAULT_VALUES);
-  }, [exercise, reset, open]);
+  }, [exercise, open, reset]);
 
   async function onSubmit(values: ExerciseFormValues) {
     setServerError(null);
@@ -153,10 +173,34 @@ export function ExerciseForm({
               </Select>
             </FormField>
             <FormField label="Músculo principal" htmlFor="primary_muscle" required error={errors.primary_muscle?.message}>
-              <Input id="primary_muscle" placeholder="Pecho, Espalda, Cuádriceps..." {...register("primary_muscle")} />
+              <Input
+                id="primary_muscle"
+                list="muscle-groups"
+                placeholder="Ej: Pecho, Espalda, Cuádriceps..."
+                {...register("primary_muscle")}
+              />
             </FormField>
-            <FormField label="Músculos secundarios" htmlFor="secondary_muscles" hint="Separados por comas">
-              <Input id="secondary_muscles" {...register("secondary_muscles_text")} />
+            <FormField label="Músculos secundarios" htmlFor="secondary_muscles" hint="Separados por comas. Tocá una sugerencia para agregarla.">
+              <Input id="secondary_muscles" placeholder="Ej: Tríceps, Hombros" {...register("secondary_muscles_text")} />
+              <div className="flex flex-wrap gap-1 pt-1">
+                {MUSCLE_GROUPS.slice(0, 12).map((muscle) => {
+                  const selected = parseCsv(secondaryText).some((item) => item.toLowerCase() === muscle.toLowerCase());
+                  return (
+                    <button
+                      key={muscle}
+                      type="button"
+                      onClick={() => setValue("secondary_muscles_text", toggleCsvValue(secondaryText, muscle), { shouldDirty: true })}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                        selected
+                          ? "border-primary/40 bg-primary/15 text-primary"
+                          : "border-white/[0.1] text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {muscle}
+                    </button>
+                  );
+                })}
+              </div>
             </FormField>
             <FormField label="Tipo" htmlFor="exercise_type" error={errors.exercise_type?.message}>
               <Select
@@ -186,8 +230,27 @@ export function ExerciseForm({
                 </SelectContent>
               </Select>
             </FormField>
-            <FormField label="Equipamiento" htmlFor="equipment" hint="Separado por comas">
-              <Input id="equipment" placeholder="Barra, Mancuernas, Polea" {...register("equipment_text")} />
+            <FormField label="Equipamiento" htmlFor="equipment" hint="Separado por comas. Tocá una sugerencia para agregarla.">
+              <Input id="equipment" list="equipment-options" placeholder="Ej: Barra, Mancuernas, Polea" {...register("equipment_text")} />
+              <div className="flex flex-wrap gap-1 pt-1">
+                {EQUIPMENT_OPTIONS.slice(0, 10).map((item) => {
+                  const selected = parseCsv(equipmentText).some((v) => v.toLowerCase() === item.toLowerCase());
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setValue("equipment_text", toggleCsvValue(equipmentText, item), { shouldDirty: true })}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                        selected
+                          ? "border-primary/40 bg-primary/15 text-primary"
+                          : "border-white/[0.1] text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  );
+                })}
+              </div>
             </FormField>
             <FormField label="Activo" htmlFor="is_active">
               <Select
@@ -236,6 +299,17 @@ export function ExerciseForm({
               {...register("technical_cues")}
             />
           </FormField>
+
+          <datalist id="muscle-groups">
+            {MUSCLE_GROUPS.map((muscle) => (
+              <option key={muscle} value={muscle} />
+            ))}
+          </datalist>
+          <datalist id="equipment-options">
+            {EQUIPMENT_OPTIONS.map((item) => (
+              <option key={item} value={item} />
+            ))}
+          </datalist>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>

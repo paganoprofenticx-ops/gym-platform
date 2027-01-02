@@ -11,6 +11,7 @@ const GYM_ID = "efda3744-2e4e-4512-b4ed-e564344f5375";
 describe("Etapa 6: media de ejercicios y suscripciones push", () => {
   it("acepta solo rutas privadas del gimnasio activo dentro de exercises/", () => {
     expect(isValidExerciseMediaPath(GYM_ID, `${GYM_ID}/exercises/abc-123.png`)).toBe(true);
+    expect(isValidExerciseMediaPath(GYM_ID, `${GYM_ID}/exercises/uuid.gif`)).toBe(true);
     expect(isValidExerciseMediaPath(GYM_ID, `${GYM_ID}/exercises/uuid.mp4`)).toBe(true);
     expect(isValidExerciseMediaPath(GYM_ID, "otro-gym/exercises/foto.png")).toBe(false);
     expect(isValidExerciseMediaPath(GYM_ID, `${GYM_ID}/profiles/foto.png`)).toBe(false);
@@ -22,6 +23,7 @@ describe("Etapa 6: media de ejercicios y suscripciones push", () => {
   it("limita formatos y tamaño a los del bucket exercise-media", () => {
     expect(EXERCISE_MEDIA_MAX_BYTES).toBe(20 * 1024 * 1024);
     expect(Object.keys(EXERCISE_MEDIA_MIME_TYPES).sort()).toEqual([
+      "image/gif",
       "image/jpeg",
       "image/png",
       "image/webp",

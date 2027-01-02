@@ -106,6 +106,7 @@ export const EXERCISE_MEDIA_MIME_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
+  "image/gif": "gif",
   "video/mp4": "mp4",
   "video/webm": "webm",
 } as const;
@@ -140,8 +141,8 @@ export const routineSchema = z
     name: z.string().trim().min(2, "Ingresá un nombre").max(120),
     goal: optionalText(500),
     split_type: z.enum(["by_days", "by_muscle_groups", "full_body", "push_pull_legs", "custom"]),
-    start_date: dateStringSchema.optional().nullable(),
-    end_date: dateStringSchema.optional().nullable(),
+    start_date: z.union([dateStringSchema, z.literal("")]).optional().nullable(),
+    end_date: z.union([dateStringSchema, z.literal("")]).optional().nullable(),
     is_template: z.boolean().default(false),
     notes: optionalText(2000),
     days: z.array(routineDaySchema).min(1, "Agregá al menos un día").max(14),
