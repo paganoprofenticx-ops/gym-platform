@@ -12,8 +12,8 @@ const PILLARS = [
   },
   {
     icon: WifiOff,
-    title: "Offline-first real",
-    detail: "Seguí registrando series sin señal; sincronización idempotente automática.",
+    title: "Entrenamiento sin conexión",
+    detail: "Ingresá una vez con conexión y seguí registrando series sin señal; sincronización idempotente automática.",
   },
   {
     icon: ShieldCheck,

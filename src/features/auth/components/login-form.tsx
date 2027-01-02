@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole } from "lucide-react";
@@ -25,7 +24,6 @@ export function LoginForm({
   authError?: "auth" | "not_invited" | null;
   expired?: boolean;
 }) {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(
@@ -70,8 +68,17 @@ export function LoginForm({
         setFormError(result.error.message);
         return;
       }
+      // Navegación completa (no RSC) para que el Service Worker controle el
+      // documento y guarde la página privada en caché: así se puede reabrir la
+      // app sin conexión en el primer ingreso, sin necesitar una recarga extra.
       toast.success("Sesión iniciada");
-      router.replace(result.data);
+      if ("serviceWorker" in navigator) {
+        await Promise.race([
+          navigator.serviceWorker.ready.catch(() => null),
+          new Promise((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
+      }
+      window.location.assign(result.data);
     } catch (error) {
       setFormError(toAppError(error).message);
     }

@@ -1,7 +1,7 @@
 "use client";
 
 // Debe coincidir con VERSION en public/sw.js.
-export const PAGE_CACHE_NAME = "kinetic-pages-v9";
+export const PAGE_CACHE_NAME = "kinetic-pages-v10";
 
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
@@ -10,6 +10,24 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   } catch {
     // Sin HTTPS o en navegadores sin soporte la app sigue funcionando online.
     return null;
+  }
+}
+
+/**
+ * Guarda la página privada actual en el caché offline cuando la sesión ya estaba
+ * iniciada antes de instalar el Service Worker (las transiciones RSC no pasan
+ * por el manejador de navegaciones del SW).
+ */
+export async function warmPrivatePageCache(): Promise<void> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !navigator.onLine) return;
+  const path = window.location.pathname;
+  if (!["/mi", "/panel"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const worker = registration.active ?? navigator.serviceWorker.controller;
+    worker?.postMessage({ type: "WARM_PAGE_CACHE", url: `${path}${window.location.search}` });
+  } catch {
+    /* sin Service Worker activo */
   }
 }
 

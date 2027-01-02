@@ -7,7 +7,7 @@
  */
 // Subir la versión en cada deploy invalida los caches estáticos/de página
 // (evita servir CSS o HTML viejos a PWA y navegadores con Service Worker).
-const VERSION = "kinetic-v9";
+const VERSION = "kinetic-v10";
 const CACHE_NUM = VERSION.replace("kinetic-v", "");
 const STATIC_CACHE = `kinetic-static-${VERSION}`;
 const PAGE_CACHE = `kinetic-pages-v${CACHE_NUM}`;
@@ -60,6 +60,23 @@ self.addEventListener("message", (event) => {
   }
   if (event.data?.type === "CLEAR_PAGE_CACHE") {
     event.waitUntil(caches.delete(PAGE_CACHE));
+    return;
+  }
+  // Calienta la caché de la página privada actual en sesiones ya iniciadas
+  // (el SW solo cachea navegaciones completas, no transiciones RSC).
+  if (event.data?.type === "WARM_PAGE_CACHE") {
+    const target = safeSameOriginUrl(event.data.url);
+    if (!target) return;
+    event.waitUntil(
+      (async () => {
+        const request = new Request(target, { credentials: "include" });
+        const response = await fetch(request);
+        if (response.ok && isPrivateHtml(response)) {
+          const cache = await caches.open(PAGE_CACHE);
+          await cache.put(request, response.clone());
+        }
+      })().catch(() => undefined),
+    );
   }
 });
 
@@ -81,17 +98,10 @@ self.addEventListener("fetch", (event) => {
 async function networkFirstPage(event, request) {
   try {
     const response = await fetch(request);
-    if (response.ok && response.headers.get("content-type")?.includes("text/html")) {
-      // Solo se guardan páginas marcadas como privadas (X-Kinetic-Private / Vary: Cookie)
-      // para no servir datos de un usuario a otro en el mismo dispositivo.
-      const isPrivate =
-        response.headers.get("x-kinetic-private") === "1" ||
-        /\bcookie\b/i.test(response.headers.get("vary") ?? "");
-      if (isPrivate) {
-        const cache = await caches.open(PAGE_CACHE);
-        // No retenemos la entrega del HTML mientras se escribe en Cache Storage.
-        event.waitUntil(cache.put(request, response.clone()));
-      }
+    if (response.ok && isPrivateHtml(response)) {
+      const cache = await caches.open(PAGE_CACHE);
+      // No retenemos la entrega del HTML mientras se escribe en Cache Storage.
+      event.waitUntil(cache.put(request, response.clone()));
     }
     return response;
   } catch {
@@ -117,19 +127,36 @@ async function cacheFirstStatic(request) {
   return response;
 }
 
-function sanitizeNotificationUrl(raw) {
-  if (typeof raw !== "string") return "/mi";
+function isPrivateHtml(response) {
+  if (response.headers.get("content-type")?.includes("text/html") !== true) return false;
+  // Solo se guardan páginas marcadas como privadas (X-Kinetic-Private / Vary: Cookie)
+  // para no servir datos de un usuario a otro en el mismo dispositivo.
+  return (
+    response.headers.get("x-kinetic-private") === "1" ||
+    /\bcookie\b/i.test(response.headers.get("vary") ?? "")
+  );
+}
+
+function safeSameOriginUrl(raw, fallback = null) {
+  if (typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
-    return "/mi";
+    return fallback;
   }
   try {
     const resolved = new URL(trimmed, self.location.origin);
-    if (resolved.origin !== self.location.origin) return "/mi";
-    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    if (resolved.origin !== self.location.origin || resolved.pathname.startsWith("/api/")) {
+      return fallback;
+    }
+    return resolved;
   } catch {
-    return "/mi";
+    return fallback;
   }
+}
+
+function sanitizeNotificationUrl(raw) {
+  const resolved = safeSameOriginUrl(raw, new URL("/mi", self.location.origin));
+  return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 }
 
 self.addEventListener("push", (event) => {

@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { registerServiceWorker } from "@/lib/pwa/client";
+import { registerServiceWorker, warmPrivatePageCache } from "@/lib/pwa/client";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -30,7 +30,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
-    void registerServiceWorker();
+    void registerServiceWorker().then(warmPrivatePageCache);
     const onBeforeInstall = (event: Event) => {
       event.preventDefault();
       setPromptEvent(event as BeforeInstallPromptEvent);
