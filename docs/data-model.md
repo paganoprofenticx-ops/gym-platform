@@ -9,6 +9,7 @@ Fuentes de verdad: `supabase/migrations/0001_schema.sql` ... las migraciones act
 | Tenants e identidad | `gyms`, `profiles`, `gym_members`, `user_active_gym` |
 | Personas | `trainers`, `students` |
 | Membresías y cobros | `membership_plans`, `memberships`, `payments` |
+| Facturación de plataforma | `platform_subscriptions`, `platform_payments` |
 | Biblioteca | `exercise_categories`, `exercises` |
 | Rutinas | `routines`, `routine_days`, `routine_exercises` |
 | Entrenamiento | `workout_sessions`, `workout_exercises`, `workout_sets`, `body_measurements` |
@@ -23,6 +24,8 @@ Fuentes de verdad: `supabase/migrations/0001_schema.sql` ... las migraciones act
 - `workout_sessions(gym_id, client_uuid)` y `workout_sets(workout_exercise_id, client_id)` son únicas para idempotencia y merge offline (Etapa 6).
 - `payments`: `status = 'confirmed'` exige `recorded_by` (admin del mismo gym verificado por trigger) o `provider` + `external_reference` (cobro real verificado).
 - `gyms.logo_path` apunta a un objeto público del bucket `gym-logos`; es opcional y la interfaz conserva la marca KINETIC cuando no hay logo.
+- `platform_subscriptions` registra por gimnasio el importe y vencimiento del abono a KINETIC; los administradores del gimnasio sólo leen su registro y el superadministrador gestiona el informe.
+- `platform_payments` conserva el historial de pagos confirmados del abono de plataforma; `apply_platform_payment()` actualiza el período en una operación atómica e idempotente.
 
 ## Vencimientos
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   Activity,
   ArrowUpRight,
+  AlertTriangle,
   CalendarClock,
   ClipboardList,
   CreditCard,
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { IncomeChart, type IncomePoint } from "@/features/dashboard/components/income-chart";
 import { getDashboardIdentity } from "@/features/dashboard/queries";
+import { getPlatformBillingNotice } from "@/features/platform-billing/queries";
 import { requireRole } from "@/lib/auth/guards";
 import { isAdminRole } from "@/lib/auth/permissions";
 import { auditActionLabel, auditEntityLabel } from "@/lib/security";
@@ -87,6 +89,7 @@ export default async function PanelPage() {
   const context = await requireRole("admin", "trainer");
   const supabase = await createClient();
   const admin = isAdminRole(context.role);
+  const gymAdmin = context.role === "admin";
   const sixMonthsAgo = new Date();
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5, 1);
 
@@ -102,6 +105,7 @@ export default async function PanelPage() {
     trainers,
     paymentsRes,
     auditRows,
+    platformBillingNotice,
   ] = await Promise.all([
     getDashboardIdentity(context.userId, context.gymId, context.email),
     supabase
@@ -156,6 +160,7 @@ export default async function PanelPage() {
           .order("created_at", { ascending: false })
           .limit(6)
       : Promise.resolve({ data: [] }),
+    gymAdmin ? getPlatformBillingNotice(context.gymId) : Promise.resolve(null),
   ]);
 
   let expiredCount = 0;
@@ -239,6 +244,29 @@ export default async function PanelPage() {
 
   return (
     <div className="space-y-6">
+      {platformBillingNotice ? (
+        <section
+          role="status"
+          aria-live="polite"
+          className={`flex gap-3 rounded-2xl border p-4 ${
+            platformBillingNotice.level === "overdue"
+              ? "border-destructive/30 bg-destructive/[0.06]"
+              : "border-amber-500/30 bg-amber-500/[0.06]"
+          }`}
+        >
+          <AlertTriangle
+            aria-hidden="true"
+            className={`mt-0.5 size-5 shrink-0 ${
+              platformBillingNotice.level === "overdue" ? "text-destructive" : "text-amber-400"
+            }`}
+          />
+          <div className="space-y-1">
+            <h2 className="font-semibold">{platformBillingNotice.headline}</h2>
+            <p className="text-sm text-muted-foreground">{platformBillingNotice.detail}</p>
+          </div>
+        </section>
+      ) : null}
+
       {/* Hero header */}
       <section className="kinetic-surface relative overflow-hidden rounded-3xl p-6 sm:p-7">
         <div

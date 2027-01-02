@@ -2,6 +2,12 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { calculateProration, nextCutoffDate } from "@/lib/billing/cutoff";
 import { daysUntilDate, describeExpiryDate, describeMembershipExpiry } from "@/lib/billing/expiry";
+import {
+  formatPlatformBillingDate,
+  getNextPlatformBillingPeriod,
+  getPlatformBillingStatus,
+  platformBillingPeriodKey,
+} from "@/lib/billing/platform";
 import { verifyWebhookSignature } from "@/lib/mercadopago";
 import { formatDate } from "@/lib/utils";
 import { membershipPlanSchema, membershipSchema, paymentSchema } from "@/lib/validation/billing";
@@ -169,6 +175,64 @@ describe("aviso de vencimiento de la membresía", () => {
   it("formatea fechas calendarizadas sin desplazar un día", () => {
     expect(formatDate("2027-01-08")).toBe("08 de ene de 2027");
     expect(formatDate("2027-01-08T03:00:00.000Z")).toBe("08 de ene de 2027");
+  });
+});
+
+describe("aviso del abono del gimnasio a la plataforma", () => {
+  const base = {
+    periodEnd: "2027-01-08",
+    subscriptionStatus: "active" as const,
+    today: "2027-01-01",
+    formattedEndDate: "08 de ene de 2027",
+    formattedAmount: "$ 25.000",
+    billingDay: 5,
+  };
+
+  it("marca como alerta el vencimiento dentro de los próximos 7 días e incluye fecha e importe", () => {
+    const status = getPlatformBillingStatus(base);
+    expect(status.level).toBe("expiring");
+    expect(status.needsAttention).toBe(true);
+    expect(status.detail).toContain("08/01/2027");
+    expect(status.detail).toContain("$ 25.000");
+    expect(status.detail).toContain("05/02/2027");
+  });
+
+  it("no alerta si vence después de 7 días y sí alerta cuando ya venció", () => {
+    expect(getPlatformBillingStatus({ ...base, periodEnd: "2027-01-09" }).needsAttention).toBe(false);
+    expect(
+      getPlatformBillingStatus({ ...base, periodEnd: "2026-12-31" }).level,
+    ).toBe("overdue");
+  });
+
+  it("no alerta por abonos cancelados", () => {
+    const status = getPlatformBillingStatus({ ...base, subscriptionStatus: "cancelled" });
+    expect(status.level).toBe("cancelled");
+    expect(status.needsAttention).toBe(false);
+  });
+
+  it("muestra la fecha del aviso como DD/MM/AAAA", () => {
+    expect(formatPlatformBillingDate("2027-01-08")).toBe("08/01/2027");
+  });
+
+  it("renueva del vencimiento al día 5 del mes siguiente", () => {
+    expect(getNextPlatformBillingPeriod("2027-01-05", 5, "2027-01-02")).toEqual({
+      periodStart: "2027-01-06",
+      periodEnd: "2027-02-05",
+    });
+  });
+
+  it("avanza al próximo día 5 futuro si el abono lleva más de un ciclo vencido", () => {
+    expect(getNextPlatformBillingPeriod("2026-12-05", 5, "2027-01-08")).toEqual({
+      periodStart: "2027-01-06",
+      periodEnd: "2027-02-05",
+    });
+  });
+
+  it("sólo considera pagada la fecha del gimnasio correspondiente", () => {
+    const paidPeriodKeys = new Set([platformBillingPeriodKey(UUID_A, "2027-02-05")]);
+    expect(paidPeriodKeys.has(platformBillingPeriodKey(UUID_A, "2027-02-05"))).toBe(true);
+    expect(paidPeriodKeys.has(platformBillingPeriodKey(UUID_A, "2027-03-05"))).toBe(false);
+    expect(paidPeriodKeys.has(platformBillingPeriodKey(UUID_B, "2027-02-05"))).toBe(false);
   });
 });
 

@@ -1,6 +1,10 @@
 import { GymsManager, type GymRow } from "@/features/gyms/components/gyms-manager";
 import { requirePermission } from "@/lib/auth/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlatformBillingReport } from "@/features/platform-billing/queries";
+import { PlatformBillingReport } from "@/features/platform-billing/components/platform-billing-report";
+import { getPlatformBillingDashboardMetrics } from "@/features/platform-billing/queries";
+import { PlatformBillingKpis } from "@/features/platform-billing/components/platform-billing-kpis";
 
 export const metadata = { title: "Gimnasios" };
 
@@ -8,13 +12,21 @@ export default async function GymsPage() {
   const context = await requirePermission("gyms:manage");
   const admin = createAdminClient();
 
-  const [{ data: gyms }, { data: members }, { data: students }] = await Promise.all([
+  const [
+    { data: gyms },
+    { data: members },
+    { data: students },
+    platformBillingReport,
+    platformBillingMetrics,
+  ] = await Promise.all([
     admin
       .from("gyms")
       .select("id, name, slug, logo_path, created_at")
       .order("created_at", { ascending: false }),
     admin.from("gym_members").select("gym_id, role"),
     admin.from("students").select("gym_id"),
+    getPlatformBillingReport(),
+    getPlatformBillingDashboardMetrics(),
   ]);
 
   const memberCounts = new Map<string, number>();
@@ -44,5 +56,15 @@ export default async function GymsPage() {
     students_count: studentCounts.get(gym.id) ?? 0,
   }));
 
-  return <GymsManager gyms={rows} activeGymId={context.gymId} />;
+  return (
+    <div className="space-y-6">
+      <PlatformBillingKpis
+        rows={platformBillingReport.rows}
+        today={platformBillingReport.today}
+        metrics={platformBillingMetrics}
+      />
+      <GymsManager gyms={rows} activeGymId={context.gymId} />
+      <PlatformBillingReport {...platformBillingReport} />
+    </div>
+  );
 }

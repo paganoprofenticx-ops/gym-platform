@@ -18,6 +18,7 @@ export type EntityStatus = "active" | "inactive" | "suspended";
 export type MembershipStatus = "active" | "expired" | "cancelled";
 export type PaymentMethod = "cash" | "transfer" | "mercadopago" | "card" | "other";
 export type PaymentStatus = "pending" | "confirmed" | "void" | "refunded";
+export type PlatformSubscriptionStatus = "active" | "past_due" | "cancelled";
 export type ExerciseType = "strength" | "cardio" | "mobility" | "bodyweight" | "functional";
 export type DifficultyLevel = "beginner" | "intermediate" | "advanced";
 export type MediaType = "image" | "video";
@@ -424,6 +425,35 @@ export type DataSubjectRequestRow = {
   resolution_note: string | null;
 };
 
+export type PlatformSubscriptionRow = Timestamps & {
+  id: string;
+  gym_id: string;
+  plan_name: string;
+  amount: number;
+  currency: string;
+  billing_day: number;
+  period_start: string;
+  period_end: string;
+  status: PlatformSubscriptionStatus;
+  notes: string | null;
+};
+
+export type PlatformPaymentRow = Timestamps & {
+  id: string;
+  gym_id: string;
+  subscription_id: string | null;
+  amount: number;
+  currency: string;
+  paid_at: string;
+  period_start: string;
+  period_end: string;
+  method: "transfer" | "mercadopago" | "card" | "cash" | "other";
+  status: PaymentStatus;
+  external_reference: string | null;
+  notes: string | null;
+  recorded_by: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -455,6 +485,8 @@ export type Database = {
       training_bookings: TableDef<TrainingBookingRow>;
       legal_consents: TableDef<LegalConsentRow>;
       data_subject_requests: TableDef<DataSubjectRequestRow>;
+      platform_subscriptions: TableDef<PlatformSubscriptionRow>;
+      platform_payments: TableDef<PlatformPaymentRow>;
     };
     Views: Record<string, never>;
     Functions: {
@@ -497,6 +529,18 @@ export type Database = {
       training_slots_availability: {
         Args: { p_from_date: string; p_to_date: string };
         Returns: { slot_id: string; booking_date: string; reserved: number }[];
+      };
+      apply_platform_payment: {
+        Args: {
+          p_gym_id: string;
+          p_amount: number;
+          p_period_start: string;
+          p_period_end: string;
+          p_method?: string;
+          p_notes?: string | null;
+          p_external_reference?: string | null;
+        };
+        Returns: string;
       };
     };
     Enums: {
