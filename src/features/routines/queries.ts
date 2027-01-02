@@ -42,6 +42,7 @@ export async function getRoutinesList(): Promise<RoutineListItem[]> {
         "id, name, status, version, is_template, split_type, student_id, trainer_id, " +
           "published_at, updated_at, routine_days(id, routine_exercises(id))",
       )
+      .neq("status", "archived")
       .order("updated_at", { ascending: false })
       .limit(200),
     supabase.from("students").select("id, first_name, last_name"),

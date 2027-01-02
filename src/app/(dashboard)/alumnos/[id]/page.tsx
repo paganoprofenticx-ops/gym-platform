@@ -42,8 +42,7 @@ export default async function StudentDetailPage({
       .from("routines")
       .select("id, name, status, version, split_type, published_at")
       .eq("student_id", id)
-      .order("created_at", { ascending: false })
-      .limit(8),
+      .order("created_at", { ascending: false }),
     supabase
       .from("workout_sessions")
       .select("id, status, started_at, finished_at, routine_id")
@@ -69,6 +68,11 @@ export default async function StudentDetailPage({
     ? await supabase.from("membership_plans").select("id, name").in("id", planIds)
     : { data: [] };
   const planNames = new Map((plans ?? []).map((p) => [p.id, p.name]));
+  const routineStatusLabel = {
+    draft: "Borrador",
+    published: "Publicada",
+    archived: "Archivada",
+  } as const;
 
   return (
     <div className="space-y-6">
@@ -178,7 +182,7 @@ export default async function StudentDetailPage({
             <CardTitle className="flex items-center gap-2">
               <Dumbbell className="size-4 text-primary" /> Rutinas y sesiones
             </CardTitle>
-            <CardDescription>Planes asignados y entrenamientos</CardDescription>
+            <CardDescription>Rutinas asignadas y archivadas, junto con los entrenamientos</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {routines.data?.length ? (
@@ -188,7 +192,9 @@ export default async function StudentDetailPage({
                     <Link href={`/rutinas/${r.id}`} className="font-medium hover:underline">
                       {r.name} <span className="text-xs text-muted-foreground">v{r.version}</span>
                     </Link>
-                    <Badge variant={r.status === "published" ? "default" : "outline"}>{r.status}</Badge>
+                    <Badge variant={r.status === "published" ? "default" : "outline"}>
+                      {routineStatusLabel[r.status]}
+                    </Badge>
                   </li>
                 ))}
               </ul>

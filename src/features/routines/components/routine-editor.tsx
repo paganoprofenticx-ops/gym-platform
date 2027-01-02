@@ -341,6 +341,12 @@ export function RoutineEditor({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {routineId ? (
+            <Button variant="outline" onClick={() => setDeleteOpen(true)} disabled={pending}>
+              <Trash2 />
+              Eliminar
+            </Button>
+          ) : null}
           {readOnly ? (
             <Button onClick={handleCreateVersion} disabled={pending}>
               {pending ? <Loader2 className="animate-spin" /> : <CopyPlus />}
@@ -348,12 +354,6 @@ export function RoutineEditor({
             </Button>
           ) : (
             <>
-              {routineId ? (
-                <Button variant="outline" onClick={() => setDeleteOpen(true)} disabled={pending}>
-                  <Trash2 />
-                  Eliminar
-                </Button>
-              ) : null}
               <Button variant="secondary" onClick={() => handleSave(false)} disabled={pending}>
                 {pending ? <Loader2 className="animate-spin" /> : <Save />}
                 Guardar borrador
@@ -779,9 +779,13 @@ export function RoutineEditor({
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="Eliminar rutina"
-        description="Se eliminará el borrador junto con sus días y ejercicios. Esta acción no se puede deshacer."
+        description="Se eliminará la rutina junto con sus días y ejercicios. Los entrenamientos registrados se conservarán, pero perderán el vínculo a esta rutina. Esta acción no se puede deshacer."
         confirmLabel="Eliminar"
-        action={() => deleteRoutineAction(routineId!)}
+        action={async () => {
+          const result = await deleteRoutineAction(routineId!);
+          if (result.ok) router.push("/rutinas");
+          return result;
+        }}
       />
       <datalist id="focus-options">
         {FOCUS_OPTIONS.map((focus) => (

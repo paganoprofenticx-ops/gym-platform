@@ -367,21 +367,18 @@ export async function deleteRoutineAction(id: string): Promise<ActionResult> {
     const supabase = await createClient();
     const { data: routine } = await supabase
       .from("routines")
-      .select("id, status, student_id")
+      .select("id, student_id")
       .eq("id", routineId)
       .eq("gym_id", context.gymId)
       .maybeSingle();
     if (!routine) throw new AppError("NOT_FOUND", "No se encontró la rutina");
-    if (routine.status !== "draft") {
-      throw new AppError("CONFLICT", "Solo se pueden eliminar borradores; las rutinas publicadas conservan su historial");
-    }
     const { error } = await supabase
       .from("routines")
       .delete()
       .eq("id", routineId)
       .eq("gym_id", context.gymId);
     if (error) throw error;
-    revalidateRoutinePaths(undefined, routine.student_id);
+    revalidateRoutinePaths(routineId, routine.student_id);
     return success(undefined);
   } catch (error) {
     return failure(error);

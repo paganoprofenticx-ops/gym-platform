@@ -31,11 +31,8 @@ export default async function RoutinesPage({
   const params = await searchParams;
   const context = await requireRole("admin", "trainer");
   const canWrite = can(context.role, "routines:write:all") || can(context.role, "routines:write:assigned");
-  const statusFilter = (["draft", "published", "archived"] as const).includes(
-    params.status as RoutineStatus,
-  )
-    ? (params.status as RoutineStatus)
-    : "";
+  const statusFilter =
+    params.status === "draft" || params.status === "published" ? params.status : "";
 
   const all = await getRoutinesList();
   const routines = statusFilter ? all.filter((r) => r.status === statusFilter) : all;
@@ -62,7 +59,6 @@ export default async function RoutinesPage({
           { value: "", label: `Todas (${all.length})` },
           { value: "draft", label: `Borradores (${all.filter((r) => r.status === "draft").length})` },
           { value: "published", label: `Publicadas (${all.filter((r) => r.status === "published").length})` },
-          { value: "archived", label: `Archivadas (${all.filter((r) => r.status === "archived").length})` },
         ].map((tab) => (
           <Link
             key={tab.value || "all"}
