@@ -561,9 +561,22 @@ export function WorkoutTracker({
                                   ) : null}
                                 </div>
                               </div>
-                              <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                                {ex.sets}×{ex.reps_target ?? "libre"}
-                              </span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {ex.media_path && ex.media_type ? (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 px-2 text-[11px] text-primary"
+                                    onClick={() => setMediaExerciseId(ex.exercise_id)}
+                                  >
+                                    <Video className="size-3.5" />
+                                    Demo
+                                  </Button>
+                                ) : null}
+                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                  {ex.sets}×{ex.reps_target ?? "libre"}
+                                </span>
+                              </div>
                             </li>
                           ))
                         ) : (
