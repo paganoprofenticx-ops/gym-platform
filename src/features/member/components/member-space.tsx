@@ -2,19 +2,20 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarClock, CalendarDays, CloudUpload, CreditCard, Dumbbell, History, Loader2, LockKeyhole, QrCode, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, CalendarClock, CloudUpload, Loader2, LockKeyhole, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/shared/empty-state";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkoutTracker } from "@/features/member/components/workout-tracker";
 import { AccessPassPanel } from "@/features/member/components/access-pass-panel";
 import { SessionHistory } from "@/features/member/components/session-history";
 import { NotificationsPanel } from "@/features/member/components/notifications-panel";
 import { MembershipPanel } from "@/features/member/components/membership-panel";
+import { RoutinePanel } from "@/features/member/components/routine-panel";
 import { TrainingAgenda } from "@/features/member/components/training-agenda";
+import { getMemberNavItems, type MemberTab } from "@/features/member/nav";
 import { listPendingWorkouts, readSnapshot, saveSnapshot } from "@/lib/offline/db";
 import { useOnline } from "@/lib/offline/online";
 import { syncPendingWorkouts } from "@/lib/offline/sync";
@@ -23,22 +24,14 @@ import { describeMembershipExpiry, daysUntilDate } from "@/lib/billing/expiry";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { todayInTimeZone } from "@/lib/training/schedule";
 
-type Tab = "train" | "turnos" | "pass" | "history" | "membership" | "notifications";
-
-export function MemberSpace({ data }: { data: MemberHomeData }) {
+export function MemberSpace({
+  data,
+  initialTab = null,
+}: {
+  data: MemberHomeData;
+  initialTab?: MemberTab | null;
+}) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(() =>
-    data.membership &&
-    data.membership.status === "active" &&
-    data.membership.end_date >= todayInTimeZone(data.training.gymTimezone)
-      ? "train"
-      : "membership",
-  );
-  const online = useOnline();
-  const [pending, setPending] = useState(0);
-  const [cachedAt, setCachedAt] = useState<string | null>(null);
-  const [syncing, startSync] = useTransition();
-
   const today = todayInTimeZone(data.training.gymTimezone);
   const daysLeft = data.membership ? daysUntilDate(data.membership.end_date, today) : null;
   const hasActiveMembership =
@@ -46,7 +39,15 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
     data.membership?.status === "active" &&
     daysLeft !== null &&
     daysLeft >= 0;
-  const activeTab: Tab =
+  const [tab, setTab] = useState<MemberTab>(
+    () => initialTab ?? (hasActiveMembership ? "train" : "rutinas"),
+  );
+  const online = useOnline();
+  const [pending, setPending] = useState(0);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [syncing, startSync] = useTransition();
+
+  const activeTab: MemberTab =
     hasActiveMembership || !["train", "turnos", "pass"].includes(tab) ? tab : "membership";
 
   const snapshotKey = `member-home:${data.gymId}:${data.userId}`;
@@ -94,18 +95,7 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
     runSync(false);
   }, [online, runSync]);
 
-  const navItems: { id: Tab; label: string; icon: typeof Dumbbell; badge?: number }[] = [
-    ...(hasActiveMembership
-      ? ([
-          { id: "train", label: "Entrenar", icon: Dumbbell },
-          { id: "turnos", label: "Turnos", icon: CalendarDays },
-          { id: "pass", label: "Pase", icon: QrCode },
-        ] as const)
-      : []),
-    { id: "history", label: "Progreso", icon: History },
-    { id: "membership", label: "Plan", icon: CreditCard },
-    { id: "notifications", label: "Avisos", icon: Bell, badge: unread },
-  ];
+  const navItems = getMemberNavItems({ hasActiveMembership, unread });
 
   return (
     <>
@@ -270,7 +260,29 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
           />
         ) : null}
 
-        {activeTab === "membership" ? <MembershipPanel data={data} /> : null}
+        {activeTab === "rutinas" ? (
+          <RoutinePanel
+            routine={data.routine}
+            hasActiveMembership={hasActiveMembership}
+            onStartWorkout={() => setTab("train")}
+            onOpenPlan={() => setTab("membership")}
+          />
+        ) : null}
+
+        {activeTab === "membership" ? (
+          <div className="space-y-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2"
+              onClick={() => setTab(hasActiveMembership ? "train" : "rutinas")}
+            >
+              <ArrowLeft />
+              Volver
+            </Button>
+            <MembershipPanel data={data} />
+          </div>
+        ) : null}
 
         {activeTab === "notifications" ? (
           <NotificationsPanel
@@ -278,33 +290,6 @@ export function MemberSpace({ data }: { data: MemberHomeData }) {
             pushPublicKey={data.pushPublicKey}
             pushEnabled={data.pushEnabled}
           />
-        ) : null}
-
-        {activeTab === "train" && !data.routine && data.exercises.length === 0 ? (
-          <EmptyState
-            icon={Dumbbell}
-            title="Sin contenido disponible"
-            description="Cuando tu entrenador publique una rutina o cargue ejercicios, vas a poder empezar."
-          />
-        ) : null}
-
-        {activeTab === "train" && data.routine ? (
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm">{data.routine.name}</CardTitle>
-                <Badge variant="outline">v{data.routine.version}</Badge>
-              </div>
-              <CardDescription className="text-xs">
-                {data.routine.goal ?? "Rutina asignada"}
-                {data.routine.start_date || data.routine.end_date
-                  ? ` · ${data.routine.start_date ? formatDate(data.routine.start_date) : "Sin inicio"} → ${
-                      data.routine.end_date ? formatDate(data.routine.end_date) : "Sin fin"
-                    }`
-                  : ""}
-              </CardDescription>
-            </CardHeader>
-          </Card>
         ) : null}
       </div>
 

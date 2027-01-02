@@ -90,6 +90,14 @@ export default async function StudentDetailPage({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {can(context.role, "routines:write:all") ||
+            can(context.role, "routines:write:assigned") ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/rutinas/nueva?alumno=${student.id}`}>
+                  <Dumbbell /> Asignar rutina
+                </Link>
+              </Button>
+            ) : null}
             {canSeeFinances ? (
               <Button asChild size="sm" variant="outline">
                 <Link href={`/membresias?alumno=${student.id}`}>

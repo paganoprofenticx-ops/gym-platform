@@ -191,12 +191,18 @@ export async function publishRoutineAction(id: string): Promise<ActionResult> {
 
     const { data: routine } = await supabase
       .from("routines")
-      .select("id, student_id, status, version, name")
+      .select("id, student_id, is_template, status, version, name")
       .eq("id", routineId)
       .eq("gym_id", context.gymId)
       .maybeSingle();
     if (!routine) throw new AppError("NOT_FOUND", "No se encontró la rutina");
     if (routine.status !== "draft") throw new AppError("CONFLICT", "La rutina ya está publicada");
+    if (!routine.is_template && !routine.student_id) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Elegí un alumno antes de publicar, o marcá la rutina como plantilla reutilizable",
+      );
+    }
 
     const { data: days } = await supabase
       .from("routine_days")
