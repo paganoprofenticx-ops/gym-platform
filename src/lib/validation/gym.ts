@@ -64,18 +64,32 @@ export const exerciseSchemaStrict = exerciseSchema.refine(
 );
 
 /**
- * El formulario representa «sin archivo» con "" en los inputs ocultos, mientras
- * que la base de datos usa null. Acepta "" para no bloquear la creación de
- * ejercicios sin imagen ni video; `saveExerciseAction` lo convierte a null.
+ * Esquema del formulario: conserva los campos de texto separados por comas y
+ * usa "" para «sin archivo» (la action lo convierte a null). No debe reutilizar
+ * `exerciseSchema` porque zodResolver entrega el resultado parseado y descartaría
+ * `secondary_muscles_text` y `equipment_text`.
  */
-export const exerciseFormSchema = exerciseSchema
-  .extend({
-    media_type: z.union([z.enum(["image", "video"]), z.literal("")]).optional().nullable(),
+export const exerciseFormSchema = z
+  .object({
+    name: z.string().trim().min(2, "Ingresá el nombre del ejercicio").max(120),
+    description: z.string().trim().max(1500),
+    category_id: z.union([uuidSchema, z.literal("")]),
+    primary_muscle: z.string().trim().min(2, "Indicá el grupo muscular principal").max(60),
+    secondary_muscles_text: z.string().trim(),
+    exercise_type: z.enum(["strength", "cardio", "mobility", "bodyweight", "functional"]),
+    equipment_text: z.string().trim(),
+    media_path: z.string().trim().max(500),
+    media_type: z.union([z.enum(["image", "video"]), z.literal("")]),
+    technical_cues: z.string().trim().max(2000),
+    difficulty: z.enum(["beginner", "intermediate", "advanced"]),
+    is_active: z.boolean(),
   })
   .refine((value) => !value.media_path || Boolean(value.media_type), {
     path: ["media_type"],
     error: "Indicá si el archivo es imagen o video",
   });
+
+export type ExerciseFormInput = z.infer<typeof exerciseFormSchema>;
 
 export type ExerciseInput = z.infer<typeof exerciseSchema>;
 

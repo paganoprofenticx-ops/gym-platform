@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, useWatch, type Resolver } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -77,7 +77,7 @@ export function ExerciseForm({
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<ExerciseFormValues>({
-    resolver: zodResolver(exerciseFormSchema) as unknown as Resolver<ExerciseFormValues>,
+    resolver: zodResolver(exerciseFormSchema),
     defaultValues: DEFAULT_VALUES,
   });
 

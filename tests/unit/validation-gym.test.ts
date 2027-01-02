@@ -82,6 +82,9 @@ describe("validación de módulos del panel", () => {
     if (parsed.success) {
       expect(parsed.data.media_type).toBe("");
       expect(parsed.data.media_path).toBe("");
+      // zodResolver entrega estos campos al onSubmit, que hace .split(",")
+      expect(parsed.data.secondary_muscles_text).toBe("");
+      expect(parsed.data.equipment_text).toBe("");
     }
     expect(exerciseFormSchema.safeParse({ ...formValues, media_path: "a.jpg" }).success).toBe(false);
     expect(
