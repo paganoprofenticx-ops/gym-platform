@@ -101,6 +101,22 @@ export function isValidExerciseMediaPath(gymId: string, path: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(filename) && !filename.includes("..");
 }
 
+export function isValidPublicExerciseMediaPath(path: string): boolean {
+  const prefix = "/imagenes/";
+  if (!path.startsWith(prefix)) return false;
+  const filename = path.slice(prefix.length);
+  if (!/^(?:[A-Za-z0-9._-]|%[A-Fa-f0-9]{2})+\.gif$/i.test(filename)) return false;
+
+  try {
+    const decodedFilename = decodeURIComponent(filename);
+    return !decodedFilename.includes("/") &&
+      !decodedFilename.includes("\\") &&
+      !decodedFilename.includes("..");
+  } catch {
+    return false;
+  }
+}
+
 export const EXERCISE_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
 export const EXERCISE_MEDIA_MIME_TYPES = {
   "image/jpeg": "jpg",

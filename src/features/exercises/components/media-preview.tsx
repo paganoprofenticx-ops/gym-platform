@@ -17,9 +17,11 @@ export function MediaPreview({
   onRemove?: () => void;
 }) {
   const [resolved, setResolved] = useState<{ path: string; url: string } | null>(null);
-  const url = resolved?.path === mediaPath ? resolved.url : null;
+  const isPublicImage = mediaPath.startsWith("/imagenes/");
+  const url = isPublicImage ? mediaPath : resolved?.path === mediaPath ? resolved.url : null;
 
   useEffect(() => {
+    if (isPublicImage) return;
     let active = true;
     getExerciseMediaUrlAction(mediaPath)
       .then((result) => {
@@ -33,7 +35,7 @@ export function MediaPreview({
     return () => {
       active = false;
     };
-  }, [mediaPath]);
+  }, [mediaPath, isPublicImage]);
 
   return (
     <div className="space-y-2 rounded-xl border border-border bg-accent/30 p-3">

@@ -34,19 +34,22 @@ function ExerciseMediaThumb({
   type: MediaType;
   onOpen: () => void;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [resolved, setResolved] = useState<{ path: string; url: string } | null>(null);
+  const isPublicImage = path.startsWith("/imagenes/");
+  const url = isPublicImage ? path : resolved?.path === path ? resolved.url : null;
 
   useEffect(() => {
+    if (isPublicImage) return;
     let active = true;
     getExerciseMediaUrlAction(path)
       .then((result) => {
-        if (active && result.ok) setUrl(result.data.url);
+        if (active && result.ok) setResolved({ path, url: result.data.url });
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [path]);
+  }, [path, isPublicImage]);
 
   return (
     <button

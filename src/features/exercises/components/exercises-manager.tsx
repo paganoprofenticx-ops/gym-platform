@@ -102,9 +102,20 @@ export function ExercisesManager({
                     toast.error(result.error.message);
                     return;
                   }
-                  const { categories: cats, exercises: exs } = result.data;
-                  if (cats === 0 && exs === 0) toast.info("El catálogo base ya estaba cargado");
-                  else toast.success(`Catálogo cargado: ${cats} categorías y ${exs} ejercicios`);
+                  const {
+                    categories: cats,
+                    exercises: exs,
+                    updatedExercises,
+                    deactivatedExercises,
+                  } = result.data;
+                  if (cats === 0 && exs === 0 && updatedExercises === 0 && deactivatedExercises === 0) {
+                    toast.info("El catálogo base ya estaba cargado");
+                  } else {
+                    toast.success(
+                      `Catálogo actualizado: ${cats} categorías, ${exs} ejercicios nuevos, ` +
+                      `${updatedExercises} imágenes y ${deactivatedExercises} ejercicios retirados`,
+                    );
+                  }
                   router.refresh();
                 }}
               >

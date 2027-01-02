@@ -3,6 +3,7 @@ import {
   EXERCISE_MEDIA_MAX_BYTES,
   EXERCISE_MEDIA_MIME_TYPES,
   isValidExerciseMediaPath,
+  isValidPublicExerciseMediaPath,
 } from "@/lib/validation/gym";
 import { pushSubscriptionSchema, pushUnsubscribeSchema } from "@/lib/validation/push";
 
@@ -30,6 +31,15 @@ describe("Etapa 6: media de ejercicios y suscripciones push", () => {
       "video/mp4",
       "video/webm",
     ]);
+  });
+
+  it("permite imágenes GIF locales del catálogo sin aceptar rutas externas o traversal", () => {
+    expect(isValidPublicExerciseMediaPath("/imagenes/Peck_deck.gif")).toBe(true);
+    expect(isValidPublicExerciseMediaPath("/imagenes/Elevaci%C3%B3n_de_piernas.gif")).toBe(true);
+    expect(isValidPublicExerciseMediaPath("/imagenes/../secreto.gif")).toBe(false);
+    expect(isValidPublicExerciseMediaPath("https://example.com/ejercicio.gif")).toBe(false);
+    expect(isValidPublicExerciseMediaPath("/imagenes/archivo.png")).toBe(false);
+    expect(isValidPublicExerciseMediaPath("/imagenes/%2Fsecreto.gif")).toBe(false);
   });
 
   it("valida suscripciones push con claves base64url y endpoint HTTPS", () => {

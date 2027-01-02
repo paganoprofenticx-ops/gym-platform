@@ -10,6 +10,7 @@ import {
   EXERCISE_MEDIA_MAX_BYTES,
   EXERCISE_MEDIA_MIME_TYPES,
   isValidExerciseMediaPath,
+  isValidPublicExerciseMediaPath,
   type ExerciseMediaMime,
 } from "@/lib/validation/gym";
 import { uuidSchema } from "@/lib/validation/common";
@@ -117,8 +118,15 @@ export async function saveExerciseAction(
   try {
     const context = await requireActionPermission("exercises:write");
     const parsed = exerciseSchemaStrict.parse(input);
-    if (parsed.media_path && !isValidExerciseMediaPath(context.gymId, parsed.media_path)) {
-      throw new AppError("VALIDATION_ERROR", "La ruta de media no pertenece a este gimnasio");
+    const isPublicImage = Boolean(
+      parsed.media_path && isValidPublicExerciseMediaPath(parsed.media_path),
+    );
+    if (
+      parsed.media_path &&
+      ((!isPublicImage && !isValidExerciseMediaPath(context.gymId, parsed.media_path)) ||
+        (isPublicImage && parsed.media_type !== "image"))
+    ) {
+      throw new AppError("VALIDATION_ERROR", "La ruta de media no es válida");
     }
     const supabase = await createClient();
 
@@ -238,7 +246,12 @@ export async function getExerciseMediaUrlAction(
   }
 }
 
-export async function seedExerciseCatalogAction(): Promise<ActionResult<{ categories: number; exercises: number }>> {
+export async function seedExerciseCatalogAction(): Promise<ActionResult<{
+  categories: number;
+  exercises: number;
+  updatedExercises: number;
+  deactivatedExercises: number;
+}>> {
   try {
     const context = await requireActionPermission("exercises:write");
     const supabase = await createClient();
@@ -246,7 +259,7 @@ export async function seedExerciseCatalogAction(): Promise<ActionResult<{ catego
     const [{ data: existingCategories, error: catErr }, { data: existingExercises, error: exErr }] =
       await Promise.all([
         supabase.from("exercise_categories").select("id, name, slug").eq("gym_id", context.gymId),
-        supabase.from("exercises").select("name").eq("gym_id", context.gymId),
+        supabase.from("exercises").select("id, name, media_path, media_type, is_active").eq("gym_id", context.gymId),
       ]);
     if (catErr) throw catErr;
     if (exErr) throw exErr;
@@ -293,12 +306,27 @@ export async function seedExerciseCatalogAction(): Promise<ActionResult<{ catego
         secondary_muscles: exercise.secondary_muscles,
         exercise_type: exercise.exercise_type,
         equipment: exercise.equipment,
-        media_path: null,
-        media_type: null,
+        media_path: exercise.media_path ?? null,
+        media_type: exercise.media_path ? "image" as const : null,
         technical_cues: exercise.technical_cues ?? null,
         difficulty: exercise.difficulty,
         is_active: true,
       }),
+    );
+
+    const existingExerciseByName = new Map(
+      (existingExercises ?? []).map((exercise) => [normalizeCatalogName(exercise.name), exercise]),
+    );
+    const exercisesToUpdate = DEFAULT_EXERCISES.flatMap((exercise) => {
+      if (!exercise.media_path) return [];
+      const existing = existingExerciseByName.get(normalizeCatalogName(exercise.name));
+      if (!existing || (existing.media_path && !isValidPublicExerciseMediaPath(existing.media_path))) return [];
+      if (existing.media_path === exercise.media_path && existing.media_type === "image") return [];
+      return [{ id: existing.id, media_path: exercise.media_path }];
+    });
+    const deprecatedExerciseName = normalizeCatalogName("Estiramiento de isquiotibiales");
+    const exercisesToDeactivate = (existingExercises ?? []).filter(
+      (exercise) => exercise.is_active && normalizeCatalogName(exercise.name) === deprecatedExerciseName,
     );
 
     if (exercisesToCreate.length) {
@@ -306,9 +334,34 @@ export async function seedExerciseCatalogAction(): Promise<ActionResult<{ catego
       if (error) throw error;
     }
 
+    const [updatedResults, deactivatedResults] = await Promise.all([
+      Promise.all(exercisesToUpdate.map(({ id, media_path }) =>
+        supabase
+          .from("exercises")
+          .update({ media_path, media_type: "image" })
+          .eq("id", id)
+          .eq("gym_id", context.gymId),
+      )),
+      Promise.all(exercisesToDeactivate.map(({ id }) =>
+        supabase
+          .from("exercises")
+          .update({ is_active: false })
+          .eq("id", id)
+          .eq("gym_id", context.gymId),
+      )),
+    ]);
+    for (const result of [...updatedResults, ...deactivatedResults]) {
+      if (result.error) throw result.error;
+    }
+
     revalidatePath("/ejercicios");
     revalidatePath("/rutinas");
-    return success({ categories: toCreate.length, exercises: exercisesToCreate.length });
+    return success({
+      categories: toCreate.length,
+      exercises: exercisesToCreate.length,
+      updatedExercises: exercisesToUpdate.length,
+      deactivatedExercises: exercisesToDeactivate.length,
+    });
   } catch (error) {
     return failure(error);
   }

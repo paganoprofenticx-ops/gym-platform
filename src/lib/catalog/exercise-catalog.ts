@@ -14,7 +14,10 @@ export type CatalogExercise = {
   equipment: string[];
   difficulty: "beginner" | "intermediate" | "advanced";
   technical_cues?: string;
+  media_path?: string;
 };
+
+const catalogImage = (filename: string) => `/imagenes/${encodeURIComponent(filename)}`;
 
 export const MUSCLE_GROUPS = [
   "Pecho",
@@ -92,36 +95,36 @@ export const DEFAULT_CATEGORIES: CatalogCategory[] = [
 ];
 
 export const DEFAULT_EXERCISES: CatalogExercise[] = [
-  { name: "Press de banca", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Tríceps", "Hombros"], exercise_type: "strength", equipment: ["Barra", "Banco"], difficulty: "intermediate", technical_cues: "Pies firmes, escápulas retraídas y barra al pecho controlada." },
-  { name: "Press inclinado con mancuernas", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Hombros", "Tríceps"], exercise_type: "strength", equipment: ["Mancuernas", "Banco"], difficulty: "intermediate" },
-  { name: "Aperturas con mancuernas", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Hombros"], exercise_type: "strength", equipment: ["Mancuernas", "Banco"], difficulty: "beginner" },
-  { name: "Flexiones de brazos", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Tríceps", "Hombros", "Abdominales"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "beginner" },
-  { name: "Dominadas", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps", "Antebrazos"], exercise_type: "bodyweight", equipment: ["Barra dominadas"], difficulty: "advanced" },
-  { name: "Remo con barra", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps", "Lumbar"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate" },
-  { name: "Jalón al pecho", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps"], exercise_type: "strength", equipment: ["Polea", "Máquina"], difficulty: "beginner" },
-  { name: "Remo en polea baja", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps", "Hombros"], exercise_type: "strength", equipment: ["Polea", "Máquina"], difficulty: "beginner" },
-  { name: "Sentadilla", category_slug: "piernas", primary_muscle: "Cuádriceps", secondary_muscles: ["Glúteos", "Isquiotibiales", "Lumbar"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate", technical_cues: "Rodillas alineadas, espalda neutra y profundidad controlada." },
-  { name: "Prensa de piernas", category_slug: "piernas", primary_muscle: "Cuádriceps", secondary_muscles: ["Glúteos"], exercise_type: "strength", equipment: ["Máquina"], difficulty: "beginner" },
-  { name: "Peso muerto rumano", category_slug: "piernas", primary_muscle: "Isquiotibiales", secondary_muscles: ["Glúteos", "Lumbar"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate" },
-  { name: "Zancadas", category_slug: "piernas", primary_muscle: "Cuádriceps", secondary_muscles: ["Glúteos", "Isquiotibiales"], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner" },
-  { name: "Hip thrust", category_slug: "piernas", primary_muscle: "Glúteos", secondary_muscles: ["Isquiotibiales"], exercise_type: "strength", equipment: ["Barra", "Banco"], difficulty: "intermediate" },
-  { name: "Elevación de talones", category_slug: "piernas", primary_muscle: "Pantorrillas", secondary_muscles: [], exercise_type: "strength", equipment: ["Máquina"], difficulty: "beginner" },
-  { name: "Press militar", category_slug: "hombros", primary_muscle: "Hombros", secondary_muscles: ["Tríceps"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate" },
-  { name: "Elevaciones laterales", category_slug: "hombros", primary_muscle: "Hombros", secondary_muscles: [], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner" },
-  { name: "Pájaros", category_slug: "hombros", primary_muscle: "Hombros", secondary_muscles: ["Espalda"], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner" },
-  { name: "Curl con barra", category_slug: "brazos", primary_muscle: "Bíceps", secondary_muscles: ["Antebrazos"], exercise_type: "strength", equipment: ["Barra"], difficulty: "beginner" },
-  { name: "Curl martillo", category_slug: "brazos", primary_muscle: "Bíceps", secondary_muscles: ["Antebrazos"], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner" },
-  { name: "Extensión de tríceps en polea", category_slug: "brazos", primary_muscle: "Tríceps", secondary_muscles: [], exercise_type: "strength", equipment: ["Polea"], difficulty: "beginner" },
-  { name: "Fondos en paralelas", category_slug: "brazos", primary_muscle: "Tríceps", secondary_muscles: ["Pecho", "Hombros"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "intermediate" },
-  { name: "Plancha", category_slug: "core", primary_muscle: "Abdominales", secondary_muscles: ["Lumbar", "Hombros"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "beginner" },
-  { name: "Crunch abdominal", category_slug: "core", primary_muscle: "Abdominales", secondary_muscles: [], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "beginner" },
-  { name: "Elevación de piernas", category_slug: "core", primary_muscle: "Abdominales", secondary_muscles: ["Cadera"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "intermediate" },
-  { name: "Caminata en cinta", category_slug: "cardio", primary_muscle: "Cardio", secondary_muscles: ["Piernas"], exercise_type: "cardio", equipment: ["Cinta"], difficulty: "beginner" },
-  { name: "Bicicleta fija", category_slug: "cardio", primary_muscle: "Cardio", secondary_muscles: ["Cuádriceps"], exercise_type: "cardio", equipment: ["Bicicleta"], difficulty: "beginner" },
-  { name: "Remo ergómetro", category_slug: "cardio", primary_muscle: "Cardio", secondary_muscles: ["Espalda", "Piernas"], exercise_type: "cardio", equipment: ["Remo"], difficulty: "beginner" },
-  { name: "Estiramiento de isquiotibiales", category_slug: "movilidad", primary_muscle: "Isquiotibiales", secondary_muscles: ["Lumbar"], exercise_type: "mobility", equipment: ["Peso corporal"], difficulty: "beginner" },
+  { name: "Press de banca", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Tríceps", "Hombros"], exercise_type: "strength", equipment: ["Barra", "Banco"], difficulty: "intermediate", technical_cues: "Pies firmes, escápulas retraídas y barra al pecho controlada.", media_path: catalogImage("Press_banca.gif") },
+  { name: "Press inclinado con mancuernas", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Hombros", "Tríceps"], exercise_type: "strength", equipment: ["Mancuernas", "Banco"], difficulty: "intermediate", media_path: catalogImage("Press_inclinado_mancuernas.gif") },
+  { name: "Aperturas con mancuernas", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Hombros"], exercise_type: "strength", equipment: ["Mancuernas", "Banco"], difficulty: "beginner", media_path: catalogImage("Aperturas con mancuernas.gif") },
+  { name: "Peck deck", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Hombros"], exercise_type: "strength", equipment: ["Máquina"], difficulty: "beginner", media_path: catalogImage("Peck_deck.gif") },
+  { name: "Flexiones de brazos", category_slug: "pecho", primary_muscle: "Pecho", secondary_muscles: ["Tríceps", "Hombros", "Abdominales"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "beginner", media_path: catalogImage("Flexiones_de_brazos.gif") },
+  { name: "Dominadas", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps", "Antebrazos"], exercise_type: "bodyweight", equipment: ["Barra dominadas"], difficulty: "advanced", media_path: catalogImage("Dominadas.gif") },
+  { name: "Remo con barra", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps", "Lumbar"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate", media_path: catalogImage("Remo_con_barra.gif") },
+  { name: "Jalón al pecho", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps"], exercise_type: "strength", equipment: ["Polea", "Máquina"], difficulty: "beginner", media_path: catalogImage("Jalón_al_pecho.gif") },
+  { name: "Remo en polea baja", category_slug: "espalda", primary_muscle: "Espalda", secondary_muscles: ["Bíceps", "Hombros"], exercise_type: "strength", equipment: ["Polea", "Máquina"], difficulty: "beginner", media_path: catalogImage("Remo_polea_baja.gif") },
+  { name: "Sentadilla", category_slug: "piernas", primary_muscle: "Cuádriceps", secondary_muscles: ["Glúteos", "Isquiotibiales", "Lumbar"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate", technical_cues: "Rodillas alineadas, espalda neutra y profundidad controlada.", media_path: catalogImage("Sentadilla.gif") },
+  { name: "Prensa de piernas", category_slug: "piernas", primary_muscle: "Cuádriceps", secondary_muscles: ["Glúteos"], exercise_type: "strength", equipment: ["Máquina"], difficulty: "beginner", media_path: catalogImage("Prensa_de_piernas.gif") },
+  { name: "Peso muerto rumano", category_slug: "piernas", primary_muscle: "Isquiotibiales", secondary_muscles: ["Glúteos", "Lumbar"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate", media_path: catalogImage("Peso_muerto_rumano.gif") },
+  { name: "Zancadas", category_slug: "piernas", primary_muscle: "Cuádriceps", secondary_muscles: ["Glúteos", "Isquiotibiales"], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner", media_path: catalogImage("Zancadas.gif") },
+  { name: "Hip thrust", category_slug: "piernas", primary_muscle: "Glúteos", secondary_muscles: ["Isquiotibiales"], exercise_type: "strength", equipment: ["Barra", "Banco"], difficulty: "intermediate", media_path: catalogImage("Hip_thrust.gif") },
+  { name: "Elevación de talones", category_slug: "piernas", primary_muscle: "Pantorrillas", secondary_muscles: [], exercise_type: "strength", equipment: ["Máquina"], difficulty: "beginner", media_path: catalogImage("Elevación_de_talones.gif") },
+  { name: "Press militar", category_slug: "hombros", primary_muscle: "Hombros", secondary_muscles: ["Tríceps"], exercise_type: "strength", equipment: ["Barra"], difficulty: "intermediate", media_path: catalogImage("Press_militar.gif") },
+  { name: "Elevaciones laterales", category_slug: "hombros", primary_muscle: "Hombros", secondary_muscles: [], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner", media_path: catalogImage("Elevaciones_laterales.gif") },
+  { name: "Pájaros", category_slug: "hombros", primary_muscle: "Hombros", secondary_muscles: ["Espalda"], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner", media_path: catalogImage("Pájaros.gif") },
+  { name: "Curl con barra", category_slug: "brazos", primary_muscle: "Bíceps", secondary_muscles: ["Antebrazos"], exercise_type: "strength", equipment: ["Barra"], difficulty: "beginner", media_path: catalogImage("Curl_con_barra.gif") },
+  { name: "Curl martillo", category_slug: "brazos", primary_muscle: "Bíceps", secondary_muscles: ["Antebrazos"], exercise_type: "strength", equipment: ["Mancuernas"], difficulty: "beginner", media_path: catalogImage("Curl_martillo.gif") },
+  { name: "Extensión de tríceps en polea", category_slug: "brazos", primary_muscle: "Tríceps", secondary_muscles: [], exercise_type: "strength", equipment: ["Polea"], difficulty: "beginner", media_path: catalogImage("Extensión_tríceps_en_polea.gif") },
+  { name: "Fondos en paralelas", category_slug: "brazos", primary_muscle: "Tríceps", secondary_muscles: ["Pecho", "Hombros"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "intermediate", media_path: catalogImage("Fondos_en_paralelas.gif") },
+  { name: "Plancha", category_slug: "core", primary_muscle: "Abdominales", secondary_muscles: ["Lumbar", "Hombros"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "beginner", media_path: catalogImage("Plancha.gif") },
+  { name: "Crunch abdominal", category_slug: "core", primary_muscle: "Abdominales", secondary_muscles: [], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "beginner", media_path: catalogImage("Crunch_abdominal.gif") },
+  { name: "Elevación de piernas", category_slug: "core", primary_muscle: "Abdominales", secondary_muscles: ["Cadera"], exercise_type: "bodyweight", equipment: ["Peso corporal"], difficulty: "intermediate", media_path: catalogImage("Elevación_de_piernas.gif") },
+  { name: "Caminata en cinta", category_slug: "cardio", primary_muscle: "Cardio", secondary_muscles: ["Piernas"], exercise_type: "cardio", equipment: ["Cinta"], difficulty: "beginner", media_path: catalogImage("Caminata_en_cinta.gif") },
+  { name: "Bicicleta fija", category_slug: "cardio", primary_muscle: "Cardio", secondary_muscles: ["Cuádriceps"], exercise_type: "cardio", equipment: ["Bicicleta"], difficulty: "beginner", media_path: catalogImage("bicicleta_fija.gif") },
+  { name: "Remo ergómetro", category_slug: "cardio", primary_muscle: "Cardio", secondary_muscles: ["Espalda", "Piernas"], exercise_type: "cardio", equipment: ["Remo"], difficulty: "beginner", media_path: catalogImage("Remo_ergómetro.gif") },
   { name: "Movilidad de cadera", category_slug: "movilidad", primary_muscle: "Cadera", secondary_muscles: ["Glúteos"], exercise_type: "mobility", equipment: ["Peso corporal"], difficulty: "beginner" },
-  { name: "Burpees", category_slug: "cuerpo-completo", primary_muscle: "Cuerpo completo", secondary_muscles: ["Piernas", "Pecho", "Abdominales"], exercise_type: "functional", equipment: ["Peso corporal"], difficulty: "intermediate" },
+  { name: "Burpees", category_slug: "cuerpo-completo", primary_muscle: "Cuerpo completo", secondary_muscles: ["Piernas", "Pecho", "Abdominales"], exercise_type: "functional", equipment: ["Peso corporal"], difficulty: "intermediate", media_path: catalogImage("Burpees.gif") },
 ];
 
 export function normalizeCatalogName(value: string): string {
