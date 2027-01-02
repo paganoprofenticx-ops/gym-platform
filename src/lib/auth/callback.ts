@@ -2,7 +2,9 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logSystemAudit } from "@/lib/audit";
+import { AppError } from "@/lib/errors";
 import { sanitizeRedirectPath } from "@/lib/security";
+import { bindAuthSessionToCurrentTenant } from "@/lib/tenancy/session";
 
 /** Incluye `magiclink` (deprecado por Supabase pero aún usado en plantillas antiguas). */
 export const OTP_TYPES = new Set<EmailOtpType>([
@@ -94,6 +96,26 @@ export async function completeAuthSignIn({
     return { ok: false, reason: "not_invited" };
   }
 
+  const { data: { session } } = await supabase.auth.getSession();
+  let tenantBinding: Awaited<ReturnType<typeof bindAuthSessionToCurrentTenant>> = null;
+  if (session) {
+    try {
+      tenantBinding = await bindAuthSessionToCurrentTenant({
+        userId,
+        accessToken: session.access_token,
+      });
+    } catch (error) {
+      await supabase.auth.signOut();
+      if (
+        error instanceof AppError &&
+        ["FORBIDDEN", "NOT_FOUND", "UNAUTHORIZED"].includes(error.code)
+      ) {
+        return { ok: false, reason: "not_invited" };
+      }
+      throw error;
+    }
+  }
+
   // Aseguramos que tenga un gimnasio activo asignado en `user_active_gym`.
   const { data: activeGym } = await admin
     .from("user_active_gym")
@@ -101,7 +123,7 @@ export async function completeAuthSignIn({
     .eq("user_id", userId)
     .maybeSingle();
 
-  const resolvedGymId = activeGym?.gym_id ?? activeMemberships[0]!.gym_id;
+  const resolvedGymId = tenantBinding?.gymId ?? activeGym?.gym_id ?? activeMemberships[0]!.gym_id;
   if (!activeGym) {
     await admin
       .from("user_active_gym")

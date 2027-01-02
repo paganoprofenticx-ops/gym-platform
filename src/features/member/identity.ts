@@ -1,11 +1,13 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { getGymBranding, type GymBranding } from "@/lib/tenancy/branding";
 import type { EntityStatus } from "@/types/database";
 
 export type MemberIdentity = {
   student: { id: string; first_name: string; last_name: string; status: EntityStatus } | null;
   gymName: string | null;
   gymLogoUrl: string | null;
+  branding: GymBranding;
   displayName: string;
 };
 
@@ -21,7 +23,7 @@ export const getMemberIdentity = cache(
         .eq("gym_id", gymId)
         .maybeSingle(),
       supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
-      supabase.from("gyms").select("name, logo_path").eq("id", gymId).maybeSingle(),
+      supabase.from("gyms").select("name, logo_path, settings").eq("id", gymId).maybeSingle(),
     ]);
 
     const firstName = (profile?.full_name ?? "").trim().split(/\s+/).filter(Boolean)[0];
@@ -38,6 +40,7 @@ export const getMemberIdentity = cache(
       gymLogoUrl: gym?.logo_path
         ? supabase.storage.from("gym-logos").getPublicUrl(gym.logo_path).data.publicUrl
         : null,
+      branding: getGymBranding(gym?.settings),
       displayName:
         student?.first_name?.trim() || firstName || email?.split("@")[0] || "atleta",
     };

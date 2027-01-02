@@ -27,6 +27,7 @@
   --border-subtle: rgba(255, 255, 255, 0.06);
   --input: #232d38;
   --ring: #c4ff3e;
+  --primary-rgb: 196 255 62;
   --radius: 0.875rem;
 }
 
@@ -71,7 +72,7 @@ html {
 body {
   background-color: var(--background);
   background-image:
-    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(196, 255, 62, 0.065), transparent 60%),
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgb(var(--primary-rgb) / 0.065), transparent 60%),
     radial-gradient(circle at 90% 10%, rgba(56, 189, 248, 0.035), transparent 35%);
   background-attachment: fixed;
   color: var(--foreground);
@@ -93,7 +94,11 @@ h1, h2, h3, .font-display {
 }
 
 .kinetic-surface {
-  background: linear-gradient(180deg, rgba(20, 26, 33, 0.92) 0%, rgba(13, 17, 22, 0.96) 100%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card) 86%, white 14%) 0%,
+    var(--card) 100%
+  );
   border: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.045),
@@ -101,7 +106,7 @@ h1, h2, h3, .font-display {
 }
 
 .kinetic-glass {
-  background: rgba(11, 15, 19, 0.76);
+  background: color-mix(in srgb, var(--background) 78%, transparent);
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   border-color: rgba(255, 255, 255, 0.08);
@@ -109,12 +114,12 @@ h1, h2, h3, .font-display {
 
 .kinetic-glow-ring {
   box-shadow:
-    0 0 0 1px rgba(196, 255, 62, 0.24),
-    0 0 28px -8px rgba(196, 255, 62, 0.28);
+    0 0 0 1px rgb(var(--primary-rgb) / 0.24),
+    0 0 28px -8px rgb(var(--primary-rgb) / 0.28);
 }
 
 .kinetic-text-gradient {
-  background: linear-gradient(135deg, #f8fafc 25%, #c4ff3e 100%);
+  background: linear-gradient(135deg, #f8fafc 25%, var(--primary) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

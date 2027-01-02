@@ -12,6 +12,8 @@ import { resolveAppUrl } from "@/lib/app-url";
 import { isStaff } from "@/lib/auth/permissions";
 import { checkRateLimit, getClientIpFromHeaders } from "@/lib/security";
 import { DEFAULT_TIMEOUT_MS, MAIL_TIMEOUT_MS, withTimeout } from "@/lib/timeout";
+import { bindAuthSessionToCurrentTenant, removeAuthSessionTenantBinding } from "@/lib/tenancy/session";
+import { currentTenantOrigin, tenantOriginForCurrentRequest } from "@/lib/tenancy/server";
 import {
   forgotPasswordSchema,
   inviteUserSchema,
@@ -52,6 +54,16 @@ export async function signInAction(input: LoginInput): Promise<ActionResult<stri
       throw error;
     }
 
+    try {
+      await bindAuthSessionToCurrentTenant({
+        userId: data.user.id,
+        accessToken: data.session.access_token,
+      });
+    } catch (bindingError) {
+      await supabase.auth.signOut();
+      throw bindingError;
+    }
+
     // Resolvemos el destino aquí para evitar la navegación extra a `/` (que
     // volvía a ejecutar getAuthContext y luego redirigía a /panel o /mi).
     const context = await getAuthContext();
@@ -89,6 +101,9 @@ export async function signOutAction(): Promise<void> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
 
   if (user) {
     const { data: gymId } = await supabase.rpc("current_gym_id");
@@ -104,6 +119,9 @@ export async function signOutAction(): Promise<void> {
   }
 
   await supabase.auth.signOut();
+  if (user && session) {
+    await removeAuthSessionTenantBinding(user.id, session.access_token);
+  }
   redirect("/login");
 }
 
@@ -122,7 +140,8 @@ export async function requestPasswordResetAction(
     // Cliente sin PKCE: el enlace debe poder abrirse desde cualquier dispositivo,
     // no solo desde el navegador que solicitó el correo.
     const mailer = createAuthMailerClient();
-    const appUrl = await resolveAppUrl();
+    const tenantOrigin = await currentTenantOrigin();
+    const appUrl = tenantOrigin ?? await resolveAppUrl();
     const { error } = await withTimeout(
       mailer.auth.resetPasswordForEmail(parsed.email, {
         redirectTo: `${appUrl}/api/auth/callback?next=/reset-password&type=recovery`,
@@ -192,6 +211,22 @@ export async function inviteUserAction(input: InviteUserInput): Promise<ActionRe
       throw new AppError("FORBIDDEN", "Solo un super administrador puede invitar a otro super administrador");
     }
     const admin = createAdminClient();
+    const tenantClient = await createClient();
+    const { data: gym, error: gymError } = await tenantClient
+      .from("gyms")
+      .select("slug")
+      .eq("id", context.gymId)
+      .maybeSingle();
+    if (gymError) throw gymError;
+    if (!gym) throw new AppError("NOT_FOUND", "No se encontró el gimnasio activo");
+    const tenantOrigin = await tenantOriginForCurrentRequest(gym.slug);
+    if (process.env.NODE_ENV === "production" && !tenantOrigin) {
+      throw new AppError(
+        "SERVICE_UNAVAILABLE",
+        "Configurá TENANT_BASE_DOMAIN para enviar invitaciones al subdominio del gimnasio",
+      );
+    }
+    const appUrl = tenantOrigin ?? await resolveAppUrl();
 
     const { error } = await withTimeout(
       admin.auth.admin.inviteUserByEmail(parsed.email, {
@@ -200,7 +235,7 @@ export async function inviteUserAction(input: InviteUserInput): Promise<ActionRe
           role: parsed.role,
           gym_id: context.gymId,
         },
-        redirectTo: `${await resolveAppUrl()}/api/auth/callback?next=/reset-password&type=invite`,
+        redirectTo: `${appUrl}/api/auth/callback?next=/reset-password&type=invite`,
       }),
       MAIL_TIMEOUT_MS,
       "El envío de la invitación tardó demasiado. Verificá que el servicio de correo (SMTP) esté conectado.",

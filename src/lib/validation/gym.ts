@@ -175,13 +175,28 @@ export const routineSchema = z
 
 export type RoutineInput = z.infer<typeof routineSchema>;
 
+const RESERVED_GYM_SLUGS = new Set([
+  "admin", "api", "app", "auth", "cdn", "dashboard", "ftp", "help",
+  "login", "mail", "panel", "smtp", "static", "status", "superadmin", "www",
+]);
+
 export const gymSchema = z.object({
   name: z.string().trim().min(2, "Ingresá el nombre del gimnasio").max(80),
   slug: z
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Usá minúsculas, números y guiones"),
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Usá minúsculas, números y guiones")
+    .refine(
+      (slug) => !RESERVED_GYM_SLUGS.has(slug),
+      "Ese slug está reservado para la plataforma",
+    ),
+  branding: z.object({
+    primaryColor: z.string().regex(/^#[\da-f]{6}$/i, "Ingresá un color hexadecimal válido"),
+    secondaryColor: z.string().regex(/^#[\da-f]{6}$/i, "Ingresá un color hexadecimal válido"),
+    backgroundColor: z.string().regex(/^#[\da-f]{6}$/i, "Ingresá un color hexadecimal válido"),
+    welcomeMessage: z.string().trim().max(160, "El mensaje no puede superar 160 caracteres"),
+  }).optional(),
 });
 
 export type GymInput = z.infer<typeof gymSchema>;

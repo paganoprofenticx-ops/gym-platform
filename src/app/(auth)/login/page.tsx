@@ -1,6 +1,10 @@
 import { LoginForm } from "@/features/auth/components/login-form";
+import { getCurrentTenantBranding } from "@/lib/tenancy/server";
 
-export const metadata = { title: "Iniciar sesión · KINETIC" };
+export async function generateMetadata() {
+  const tenant = await getCurrentTenantBranding();
+  return { title: tenant ? `Ingresar · ${tenant.name}` : "Iniciar sesión · KINETIC" };
+}
 
 export default async function LoginPage({
   searchParams,

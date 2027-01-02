@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createMiddlewareClient } from "@/lib/supabase/middleware";
 import { buildContentSecurityPolicy, sanitizeRedirectPath } from "@/lib/security";
 import { getSupabaseUrl } from "@/lib/env";
+import { getHostContext, isHostAccessAllowed, isPlatformAdminHost } from "@/lib/tenancy/host";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -88,6 +89,10 @@ export async function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
 
   const { pathname } = request.nextUrl;
+  const hostname = request.nextUrl.hostname;
+  const hostContext = getHostContext(hostname);
+  const hostRequiresSessionCheck =
+    hostContext.kind === "tenant" || isPlatformAdminHost(hostname);
   const isPublic = PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
@@ -95,7 +100,8 @@ export async function proxy(request: NextRequest) {
   // Los endpoints /api/* validan la sesión en su propio handler y las peticiones
   // de prefetch no renderizan datos privados: evitar el chequeo de sesión aquí
   // quita viajes innecesarios a Supabase en segundo plano.
-  const skipSessionCheck = shouldSkipSessionCheck(pathname, request.headers);
+  const skipSessionCheck =
+    shouldSkipSessionCheck(pathname, request.headers) && !hostRequiresSessionCheck;
 
   let user = null;
   let supabase: ReturnType<typeof createMiddlewareClient> | null = null;
@@ -120,9 +126,32 @@ export async function proxy(request: NextRequest) {
     response.headers.set("X-Kinetic-Private", "1");
   }
 
-  // Los /api/* y los prefetch validan sesión en su propio destino; no los
-  // redirigimos desde el proxy cuando omitimos el chequeo de sesión.
-  if (!isPublic && !skipSessionCheck && !user) {
+  let hasHostAccess = !hostRequiresSessionCheck;
+  let resolvedRole: string | null = null;
+  if (user && supabase && hostRequiresSessionCheck) {
+    const { data: contextRows } = await supabase.rpc("auth_context");
+    const row = contextRows?.[0];
+    resolvedRole = row?.role ?? null;
+    if (hostContext.kind === "tenant" && row) {
+      const { data: gym } = await supabase
+        .from("gyms")
+        .select("slug, is_active")
+        .eq("id", row.gym_id)
+        .maybeSingle();
+      hasHostAccess = isHostAccessAllowed(hostname, resolvedRole, gym ?? null);
+    } else if (isPlatformAdminHost(hostname)) {
+      hasHostAccess = isHostAccessAllowed(hostname, resolvedRole, null);
+    }
+  }
+
+  if (!isPublic && !skipSessionCheck && (!user || !hasHostAccess)) {
+    if (pathname.startsWith("/api/")) {
+      return copySecurityAndCookies(
+        NextResponse.json({ error: "No encontrado" }, { status: 404 }),
+        response,
+        csp,
+      );
+    }
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";
@@ -138,9 +167,15 @@ export async function proxy(request: NextRequest) {
     // Mismo fallback que getAuthContext() si la migración 0021 aún no se aplicó.
     const rpcMissing =
       contextError && ["42P01", "42883", "PGRST202"].includes(contextError.code ?? "");
-    const hasAuthContext = (contextRows?.length ?? 0) > 0 || Boolean(rpcMissing);
+    const hasContext = (contextRows?.length ?? 0) > 0 || Boolean(rpcMissing);
 
-    if (canBounceFromLogin(userError ? null : verifiedUser, hasAuthContext)) {
+    if (
+      canBounceFromLogin(
+        userError ? null : verifiedUser,
+        hasContext,
+      ) &&
+      hasHostAccess
+    ) {
       const homeUrl = request.nextUrl.clone();
       homeUrl.pathname = "/";
       homeUrl.search = "";

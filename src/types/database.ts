@@ -63,6 +63,7 @@ type GymRow = Timestamps & {
   id: string;
   slug: string;
   name: string;
+  is_active: boolean;
   timezone: string;
   currency: string;
   billing_cutoff_day: number;
@@ -461,6 +462,12 @@ export type Database = {
       profiles: TableDef<ProfileRow>;
       gym_members: TableDef<GymMemberRow>;
       user_active_gym: TableDef<{ user_id: string; gym_id: string; updated_at: string }>;
+      user_active_gym_sessions: TableDef<{
+        user_id: string;
+        session_id: string;
+        gym_id: string;
+        created_at: string;
+      }>;
       trainers: TableDef<TrainerRow>;
       students: TableDef<StudentRow>;
       membership_plans: TableDef<MembershipPlanRow>;

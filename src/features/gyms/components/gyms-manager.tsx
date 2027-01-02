@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, Loader2, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Building2, Check, Loader2, Pencil, Plus, Power, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ import {
   createGymAction,
   createGymOwnerAction,
   deleteGymAction,
+  setGymActiveAction,
   switchGymAction,
   updateGymAction,
 } from "@/features/gyms/actions";
@@ -36,13 +37,26 @@ export type GymRow = {
   slug: string;
   logo_path: string | null;
   logo_url: string | null;
+  is_active: boolean;
+  primary_color: string;
+  secondary_color: string;
+  background_color: string;
+  welcome_message: string;
   created_at: string;
   members_count: number;
   admins_count: number;
   students_count: number;
 };
 
-export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId: string }) {
+export function GymsManager({
+  gyms,
+  activeGymId,
+  tenantBaseDomain,
+}: {
+  gyms: GymRow[];
+  activeGymId: string;
+  tenantBaseDomain: string;
+}) {
   const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<GymRow | undefined>();
@@ -50,6 +64,10 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
   const [slug, setSlug] = useState("");
   const [logoPath, setLogoPath] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [primaryColor, setPrimaryColor] = useState("#c4ff3e");
+  const [secondaryColor, setSecondaryColor] = useState("#182028");
+  const [backgroundColor, setBackgroundColor] = useState("#07090b");
+  const [welcomeMessage, setWelcomeMessage] = useState("Ingresá a tu espacio de entrenamiento o gestión.");
   const [formError, setFormError] = useState<string | null>(null);
   const [ownerGym, setOwnerGym] = useState<GymRow | undefined>();
   const [ownerName, setOwnerName] = useState("");
@@ -100,30 +118,59 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
     setSlug(gym?.slug ?? "");
     setLogoPath(gym?.logo_path ?? null);
     setLogoUrl(gym?.logo_url ?? null);
+    setPrimaryColor(gym?.primary_color ?? "#c4ff3e");
+    setSecondaryColor(gym?.secondary_color ?? "#182028");
+    setBackgroundColor(gym?.background_color ?? "#07090b");
+    setWelcomeMessage(gym?.welcome_message ?? "Ingresá a tu espacio de entrenamiento o gestión.");
     setFormError(null);
     setFormOpen(true);
   }
 
   function handleSave(event: React.FormEvent) {
     event.preventDefault();
-    const parsed = editing
-      ? gymUpdateSchema.safeParse({ name, slug, logo_path: logoPath })
-      : gymSchema.safeParse({ name, slug });
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? "Revisá los datos");
-      return;
-    }
-    const values = { name: parsed.data.name, slug: parsed.data.slug };
+    const values = {
+      name,
+      slug,
+      branding: { primaryColor, secondaryColor, backgroundColor, welcomeMessage },
+    };
     startTransition(async () => {
-      const result = editing
-        ? await updateGymAction(editing.id, { ...values, logo_path: logoPath })
-        : await createGymAction(values);
-      if (!result.ok) {
-        setFormError(result.error.message);
-        return;
+      if (editing) {
+        const parsed = gymUpdateSchema.safeParse({ ...values, logo_path: logoPath });
+        if (!parsed.success) {
+          setFormError(parsed.error.issues[0]?.message ?? "Revisá los datos");
+          return;
+        }
+        const result = await updateGymAction(editing.id, parsed.data);
+        if (!result.ok) {
+          setFormError(result.error.message);
+          return;
+        }
+      } else {
+        const parsed = gymSchema.safeParse(values);
+        if (!parsed.success) {
+          setFormError(parsed.error.issues[0]?.message ?? "Revisá los datos");
+          return;
+        }
+        const result = await createGymAction(parsed.data);
+        if (!result.ok) {
+          setFormError(result.error.message);
+          return;
+        }
       }
       toast.success(editing ? "Gimnasio actualizado" : "Gimnasio creado");
       setFormOpen(false);
+      router.refresh();
+    });
+  }
+
+  function handleSetActive(gym: GymRow) {
+    startTransition(async () => {
+      const result = await setGymActiveAction(gym.id, !gym.is_active);
+      if (!result.ok) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(gym.is_active ? "Gimnasio desactivado" : "Gimnasio activado");
       router.refresh();
     });
   }
@@ -178,8 +225,19 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{gym.name}</span>
                       {gym.id === activeGymId ? <Badge>Activo</Badge> : null}
+                      <Badge variant={gym.is_active ? "outline" : "secondary"}>
+                        {gym.is_active ? "Habilitado" : "Deshabilitado"}
+                      </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">{gym.slug}</p>
+                    <a
+                      href={`https://${gym.slug}.${tenantBaseDomain}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-primary underline-offset-4 hover:underline"
+                    >
+                      {gym.slug}.{tenantBaseDomain}
+                    </a>
                   </td>
                   <td data-label="Admins" className="px-4 py-3">
                     <span className="inline-flex items-center gap-1">
@@ -206,7 +264,7 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                           size="sm"
                           variant="outline"
                           onClick={() => handleSwitch(gym)}
-                          disabled={pending}
+                          disabled={pending || !gym.is_active}
                         >
                           <Check />
                           Activar
@@ -215,6 +273,15 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                       <Button size="sm" variant="outline" onClick={() => openForm(gym)} disabled={pending}>
                         <Pencil />
                         Editar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleSetActive(gym)}
+                        disabled={pending}
+                      >
+                        <Power />
+                        {gym.is_active ? "Desactivar" : "Activar"}
                       </Button>
                       {gym.id === activeGymId || gym.students_count > 0 || gym.admins_count > 0 ? null : (
                         <Button
@@ -275,6 +342,40 @@ export function GymsManager({ gyms, activeGymId }: { gyms: GymRow[]; activeGymId
                 }}
               />
             ) : null}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <FormField label="Color principal" htmlFor="gym_primary_color">
+                <Input
+                  id="gym_primary_color"
+                  type="color"
+                  value={primaryColor}
+                  onChange={(event) => setPrimaryColor(event.target.value)}
+                />
+              </FormField>
+              <FormField label="Color secundario" htmlFor="gym_secondary_color">
+                <Input
+                  id="gym_secondary_color"
+                  type="color"
+                  value={secondaryColor}
+                  onChange={(event) => setSecondaryColor(event.target.value)}
+                />
+              </FormField>
+              <FormField label="Fondo" htmlFor="gym_background_color">
+                <Input
+                  id="gym_background_color"
+                  type="color"
+                  value={backgroundColor}
+                  onChange={(event) => setBackgroundColor(event.target.value)}
+                />
+              </FormField>
+            </div>
+            <FormField label="Bienvenida" htmlFor="gym_welcome_message">
+              <Input
+                id="gym_welcome_message"
+                maxLength={160}
+                value={welcomeMessage}
+                onChange={(event) => setWelcomeMessage(event.target.value)}
+              />
+            </FormField>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={pending}>
                 Cancelar

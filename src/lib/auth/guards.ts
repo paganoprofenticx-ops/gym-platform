@@ -1,9 +1,11 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import type { MemberRole } from "@/types/database";
 import { createClient } from "@/lib/supabase/server";
 import { assertPermission, type Permission } from "@/lib/auth/permissions";
 import { AppError } from "@/lib/errors";
+import { getHostContext, isHostAccessAllowed } from "@/lib/tenancy/host";
 
 export type AuthContext = {
   userId: string;
@@ -31,6 +33,23 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
 
   const row = contextRows?.[0];
   if (!contextError && row) {
+    const requestHeaders = await headers();
+    const host = requestHeaders.get("host") ?? "";
+    const hostContext = getHostContext(host);
+    if (!isHostAccessAllowed(host, row.role, null) && hostContext.kind !== "tenant") return null;
+    if (hostContext.kind === "tenant") {
+      const { data: gym, error: gymError } = await supabase
+        .from("gyms")
+        .select("id, slug, is_active")
+        .eq("slug", hostContext.slug)
+        .maybeSingle();
+      if (gymError) throw gymError;
+      if (
+        !gym ||
+        gym.id !== row.gym_id ||
+        !isHostAccessAllowed(host, row.role, gym)
+      ) return null;
+    }
     return { userId: user.id, email: user.email ?? null, gymId: row.gym_id, role: row.role };
   }
 
@@ -58,6 +77,22 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   }
   const role = memberships?.find((member) => member.gym_id === gymId)?.role;
   if (roleError || !role) return null;
+  const requestHost = (await headers()).get("host") ?? "";
+  const hostContext = getHostContext(requestHost);
+  if (!isHostAccessAllowed(requestHost, role, null) && hostContext.kind !== "tenant") return null;
+  if (hostContext.kind === "tenant") {
+    const { data: gym, error } = await supabase
+      .from("gyms")
+      .select("id, slug, is_active")
+      .eq("slug", hostContext.slug)
+      .maybeSingle();
+    if (error) throw error;
+    if (
+      !gym ||
+      gym.id !== gymId ||
+      !isHostAccessAllowed(requestHost, role, gym)
+    ) return null;
+  }
   return { userId: user.id, email: user.email ?? null, gymId, role };
 });
 

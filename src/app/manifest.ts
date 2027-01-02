@@ -1,17 +1,19 @@
 import type { MetadataRoute } from "next";
+import { getCurrentTenantBranding } from "@/lib/tenancy/server";
 
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const tenant = await getCurrentTenantBranding();
   return {
-    name: "KINETIC · Gestión de gimnasios",
-    short_name: "KINETIC",
+    name: tenant?.name ?? "KINETIC · Gestión de gimnasios",
+    short_name: tenant?.name.slice(0, 12) ?? "KINETIC",
     description: "Entrená, seguí tu progreso y gestioná tu gimnasio desde cualquier lugar.",
     id: "/",
     start_url: "/mi",
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0b0d0f",
-    theme_color: "#0b0d0f",
+    background_color: tenant?.branding.backgroundColor ?? "#0b0d0f",
+    theme_color: tenant?.branding.primaryColor ?? "#0b0d0f",
     lang: "es-AR",
     categories: ["fitness", "health", "lifestyle"],
     icons: [

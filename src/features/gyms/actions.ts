@@ -15,6 +15,9 @@ import {
   type GymInput,
   type GymUpdateInput,
 } from "@/lib/validation/gym";
+import { getGymBranding, isJsonObject } from "@/lib/tenancy/branding";
+import { getCurrentHostname } from "@/lib/tenancy/server";
+import { getHostContext } from "@/lib/tenancy/host";
 
 /** Crea un gimnasio y registra al super_admin actual como dueño de plataforma. */
 export async function createGymAction(input: GymInput): Promise<ActionResult<string>> {
@@ -25,7 +28,11 @@ export async function createGymAction(input: GymInput): Promise<ActionResult<str
 
     const { data: gym, error } = await admin
       .from("gyms")
-      .insert({ name: parsed.name, slug: parsed.slug })
+      .insert({
+        name: parsed.name,
+        slug: parsed.slug,
+        settings: { branding: parsed.branding ?? getGymBranding(null) },
+      })
       .select("id, name, slug")
       .single();
     if (error) {
@@ -71,15 +78,22 @@ export async function updateGymAction(gymId: string, input: GymUpdateInput): Pro
 
     const { data: previousGym, error: previousGymError } = await admin
       .from("gyms")
-      .select("logo_path")
+      .select("logo_path, settings")
       .eq("id", id)
       .maybeSingle();
     if (previousGymError) throw previousGymError;
     if (!previousGym) throw new AppError("NOT_FOUND", "No se encontró el gimnasio");
 
+    const settings = isJsonObject(previousGym.settings) ? previousGym.settings : {};
+    const branding = parsed.branding ?? getGymBranding(previousGym.settings);
     const { error } = await admin
       .from("gyms")
-      .update({ name: parsed.name, slug: parsed.slug, logo_path: parsed.logo_path })
+      .update({
+        name: parsed.name,
+        slug: parsed.slug,
+        logo_path: parsed.logo_path,
+        settings: { ...settings, branding },
+      })
       .eq("id", id);
     if (error) {
       if (error.code === "23505") {
@@ -106,6 +120,39 @@ export async function updateGymAction(gymId: string, input: GymUpdateInput): Pro
       details: { name: parsed.name, slug: parsed.slug },
     });
 
+    revalidatePath("/", "layout");
+    return success(undefined);
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function setGymActiveAction(gymId: string, isActive: boolean): Promise<ActionResult> {
+  try {
+    const context = await requireActionPermission("gyms:manage");
+    const id = uuidSchema.parse(gymId);
+    if (typeof isActive !== "boolean") {
+      throw new AppError("VALIDATION_ERROR", "Estado del gimnasio inválido");
+    }
+
+    const admin = createAdminClient();
+    const { data: gym, error } = await admin
+      .from("gyms")
+      .update({ is_active: isActive })
+      .eq("id", id)
+      .select("id, name")
+      .maybeSingle();
+    if (error) throw error;
+    if (!gym) throw new AppError("NOT_FOUND", "No se encontró el gimnasio");
+
+    await logSystemAudit({
+      gymId: id,
+      actorUserId: context.userId,
+      action: "settings_change",
+      entityType: "gyms",
+      entityId: id,
+      details: { is_active: isActive },
+    });
     revalidatePath("/", "layout");
     return success(undefined);
   } catch (error) {
@@ -263,6 +310,9 @@ export async function createGymOwnerAction(
 export async function switchGymAction(gymId: string): Promise<ActionResult> {
   try {
     await requireActionPermission("gyms:manage");
+    if (getHostContext(await getCurrentHostname()).kind === "tenant") {
+      throw new AppError("FORBIDDEN", "El gimnasio no se puede cambiar desde el subdominio de una sede");
+    }
     const id = uuidSchema.parse(gymId);
     const supabase = await createClient();
     const { error } = await supabase.rpc("select_active_gym", { p_gym_id: id });

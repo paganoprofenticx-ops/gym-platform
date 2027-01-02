@@ -3,6 +3,10 @@ import { ShieldCheck, WifiOff, Zap } from "lucide-react";
 import { Brand } from "@/components/shared/brand";
 import { LegalFooter } from "@/components/legal/legal-footer";
 import { AuthHashHandler } from "@/features/auth/components/auth-hash-handler";
+import { gymBrandingStyles } from "@/lib/tenancy/branding";
+import { getCurrentTenantBranding } from "@/lib/tenancy/server";
+
+export const metadata = { title: { default: "Acceso al gimnasio", template: "%s" } };
 
 const PILLARS = [
   {
@@ -22,9 +26,13 @@ const PILLARS = [
   },
 ];
 
-export default function AuthLayout({ children }: { children: ReactNode }) {
+export default async function AuthLayout({ children }: { children: ReactNode }) {
+  const tenant = await getCurrentTenantBranding();
   return (
-    <div className="relative min-h-dvh overflow-hidden">
+    <div
+      style={tenant ? gymBrandingStyles(tenant.branding) : undefined}
+      className="relative min-h-dvh overflow-hidden bg-background"
+    >
       <AuthHashHandler />
       <div aria-hidden="true" className="kinetic-grid-bg pointer-events-none absolute inset-0 opacity-60" />
       <div
@@ -36,9 +44,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         className="pointer-events-none absolute right-0 bottom-0 size-[420px] translate-x-1/4 translate-y-1/4 rounded-full bg-sky-500/8 blur-[120px]"
       />
 
-      <div className="relative mx-auto grid min-h-dvh max-w-6xl grid-cols-1 items-center gap-10 px-5 py-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16 lg:px-10">
+      <div className={`relative mx-auto grid min-h-dvh max-w-6xl grid-cols-1 items-center gap-10 px-5 py-10 lg:gap-16 lg:px-10 ${tenant ? "justify-items-center" : "lg:grid-cols-[1.15fr_0.85fr]"}`}>
         {/* Panel editorial (solo desktop) */}
-        <section className="hidden flex-col justify-between space-y-12 lg:flex">
+        <section className={`hidden flex-col justify-between space-y-12 lg:flex ${tenant ? "!hidden" : ""}`}>
           <div className="space-y-8">
             <Brand />
             <div className="space-y-5">
@@ -85,17 +93,30 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
         {/* Columna de autenticación */}
         <section className="mx-auto w-full max-w-md space-y-6">
-          <div className="flex flex-col items-center gap-3 text-center lg:hidden">
-            <Brand />
-            <p className="max-w-xs text-xs text-muted-foreground">
-              Gestión integral y seguimiento inteligente para tu gimnasio.
-            </p>
-          </div>
+          {tenant ? (
+            <div className="flex flex-col items-center gap-3 text-center">
+              <Brand gymName={tenant.name} gymLogoUrl={tenant.logoUrl} />
+              <p className="max-w-xs text-sm text-muted-foreground">{tenant.branding.welcomeMessage}</p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3 text-center lg:hidden">
+              <Brand />
+              <p className="max-w-xs text-xs text-muted-foreground">
+                Gestión integral y seguimiento inteligente para tu gimnasio.
+              </p>
+            </div>
+          )}
           <div className="animate-kinetic-rise">{children}</div>
-          <p className="flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground/75">
-            <ShieldCheck className="size-3.5 text-primary/80" />
-            Conexión cifrada · Acceso por invitación
-          </p>
+          {tenant ? (
+            <p className="text-center font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground/75">
+              Powered by KINETIC
+            </p>
+          ) : (
+            <p className="flex items-center justify-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground/75">
+              <ShieldCheck className="size-3.5 text-primary/80" />
+              Conexión cifrada · Acceso por invitación
+            </p>
+          )}
         </section>
       </div>
       <LegalFooter compact />

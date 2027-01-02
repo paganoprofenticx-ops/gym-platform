@@ -11,18 +11,19 @@ import { LegalFooter } from "@/components/legal/legal-footer";
 import { LegalConsentBanner } from "@/features/legal/components/legal-consent-banner";
 import { requireRole } from "@/lib/auth/guards";
 import { roleLabel } from "@/lib/auth/permissions";
+import { gymBrandingStyles } from "@/lib/tenancy/branding";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("super_admin", "admin", "trainer");
-  const { gymName, gymLogoUrl, displayName } = await getDashboardIdentity(
+  const { gymName, gymLogoUrl, displayName, branding } = await getDashboardIdentity(
     context.userId,
     context.gymId,
     context.email,
   );
 
   return (
-    <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between border-r border-white/[0.06] bg-[#0a0d11]/90 p-5 backdrop-blur-xl lg:flex">
+    <div style={gymBrandingStyles(branding)} className="flex min-h-dvh bg-background">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between border-r border-white/[0.06] bg-background/90 p-5 backdrop-blur-xl lg:flex">
         <div className="space-y-6 overflow-y-auto pr-1">
           <Brand gymName={gymName} gymLogoUrl={gymLogoUrl} />
 
@@ -57,7 +58,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Sin backdrop-filter: evita que el header sea bloque contenedor de los
             elementos `fixed` del menú móvil (drawer y barra inferior). */}
-        <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-[#0a0d11]/95 lg:hidden">
+        <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-background/95 lg:hidden">
           <div className="flex h-14 items-center justify-between gap-2 px-3">
             <div className="flex min-w-0 items-center gap-1.5">
               <DashboardMobileNav

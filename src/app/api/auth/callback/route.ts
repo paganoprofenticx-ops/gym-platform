@@ -10,7 +10,7 @@ import {
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
-  const trustedOrigin = getTrustedAppOrigin(origin);
+  const trustedOrigin = getTrustedAppOrigin(origin, request.headers.get("host"));
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = parseOtpType(searchParams.get("type"));

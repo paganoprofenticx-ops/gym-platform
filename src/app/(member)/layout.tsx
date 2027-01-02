@@ -5,17 +5,18 @@ import { LegalConsentBanner } from "@/features/legal/components/legal-consent-ba
 import { MemberAccountMenu } from "@/features/member/components/member-account-menu";
 import { getMemberIdentity } from "@/features/member/identity";
 import { requireRole } from "@/lib/auth/guards";
+import { gymBrandingStyles } from "@/lib/tenancy/branding";
 
 export default async function MemberLayout({ children }: { children: ReactNode }) {
   const context = await requireRole("student");
-  const { displayName, gymName, gymLogoUrl } = await getMemberIdentity(
+  const { displayName, gymName, gymLogoUrl, branding } = await getMemberIdentity(
     context.userId,
     context.gymId,
     context.email,
   );
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
+    <div style={gymBrandingStyles(branding)} className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background">
       <header className="kinetic-glass sticky top-0 z-20 flex h-14 items-center justify-between border-b px-4">
         <Brand gymName={gymName} gymLogoUrl={gymLogoUrl} />
         <MemberAccountMenu displayName={displayName} />
